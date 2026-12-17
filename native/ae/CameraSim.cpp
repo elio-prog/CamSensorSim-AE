@@ -294,7 +294,17 @@ PF_Err PreRender(PF_InData* in_data, PF_OutData* out_data, PF_PreRenderExtra* ex
     ERR(extra->cb->checkout_layer(in_data->effect_ref, P_INPUT, P_INPUT, &req, in_data->current_time,
                                   in_data->time_step, in_data->time_scale, &in_result));
     if (!err) {
-        extra->output->result_rect = in_result.result_rect;
+        // Le resultat ne doit pas depasser la zone demandee par After Effects (zoom, region d'interet) :
+        // l'image complete est calculee, seule la zone demandee est rendue.
+        const PF_LRect asked = extra->input->output_request.rect, got = in_result.result_rect;
+        PF_LRect r;
+        r.left = std::max(asked.left, got.left);
+        r.top = std::max(asked.top, got.top);
+        r.right = std::min(asked.right, got.right);
+        r.bottom = std::min(asked.bottom, got.bottom);
+        if (r.right < r.left) r.right = r.left;
+        if (r.bottom < r.top) r.bottom = r.top;
+        extra->output->result_rect = r;
         extra->output->max_result_rect = in_result.max_result_rect;
         extra->output->solid = FALSE;
     }
@@ -527,7 +537,8 @@ PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRenderExtra
     if (ws) in_data->pica_basicP->ReleaseSuite(kPFWorldSuite, kPFWorldSuiteVersion2);
     if (err) return err;
 
-    const int w = std::min(input->width, output->width), h = std::min(input->height, output->height);
+    // Image complete (calque entier demande dans PreRender) ; la sortie n'en est qu'une partie.
+    const int w = input->width, h = input->height;
     const int space = (int)V[P_SPACE];
     camsim::FrameSettings fs = Settings(V);
     const long long frame = in_data->time_step ? (long long)in_data->current_time / in_data->time_step : 0;
@@ -552,7 +563,7 @@ PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRenderExtra
         camsim::process_frame(rgb.data(), out.data(), w, h, frame, fs, has_prev ? prev.data() : nullptr,
                               has_next ? next.data() : nullptr);
         tm.lap("calcul (total)");
-        aeio::store(output, fmt, w, h, space, out, alpha);
+        aeio::store(output, fmt, w, h, aeio::output_region(input, output), space, out, alpha);
         tm.lap("conversion de sortie");
         if (tm.on) camsim::log("CameraSim : %d x %d, %s, total %.0f ms", w, h, fmt == PF_PixelFormat_ARGB128 ? "32 bits" :
                                (fmt == PF_PixelFormat_ARGB64 ? "16 bits" : "8 bits"), tm.total_ms());

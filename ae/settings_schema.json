@@ -1925,6 +1925,25 @@
      "integer": false
     },
     {
+     "key": "analog_framing",
+     "label": "Cadrage dans la trame 4:3",
+     "type": "choice",
+     "default": "letterbox",
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": [
+      "letterbox",
+      "anamorphic"
+     ],
+     "mut": null,
+     "hint": "letterbox = bandes noires ; anamorphic = l'image remplit la trame (16:9 comprime)",
+     "integer": false
+    },
+    {
      "key": "analog_tape",
      "label": "Bande",
      "type": "choice",

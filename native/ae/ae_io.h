@@ -85,15 +85,27 @@ inline bool load(const PF_EffectWorld* src, PF_PixelFormat fmt, int w, int h, in
     return any != 0;
 }
 
-// ACEScg -> image AE.
-inline void store(PF_EffectWorld* dst, PF_PixelFormat fmt, int w, int h, int space, const std::vector<float>& rgb,
-                  const std::vector<float>& alpha) {
+// Zone de sortie demandee par After Effects, dans l'image complete calculee (largeur W, hauteur H) :
+// le pixel (x, y) de la sortie est le pixel (x + ox, y + oy) de l'image complete.
+struct Region {
+    int w, h, ox, oy;
+};
+
+inline Region output_region(const PF_EffectWorld* in, const PF_EffectWorld* out) {
+    Region r{out->width, out->height, (int)(out->origin_x - in->origin_x), (int)(out->origin_y - in->origin_y)};
+    return r;
+}
+
+// ACEScg (image complete W x H) -> image AE (la zone demandee).
+inline void store(PF_EffectWorld* dst, PF_PixelFormat fmt, int W, int H, const Region& R, int space,
+                  const std::vector<float>& rgb, const std::vector<float>& alpha) {
     const bool srgb = space == SPACE_SRGB;
 #pragma omp parallel for
-    for (int y = 0; y < h; ++y) {
+    for (int y = 0; y < R.h; ++y) {
         char* row = reinterpret_cast<char*>(dst->data) + (size_t)y * dst->rowbytes;
-        for (int x = 0; x < w; ++x) {
-            const size_t i = (size_t)y * w + x;
+        const int sy = std::clamp(y + R.oy, 0, H - 1);
+        for (int x = 0; x < R.w; ++x) {
+            const size_t i = (size_t)sy * W + std::clamp(x + R.ox, 0, W - 1);
             double ap1[3] = {rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]}, c[3];
             if (space == SPACE_ACESCG) std::memcpy(c, ap1, sizeof(c));
             else mat3(AP1_TO_REC709, ap1, c);
