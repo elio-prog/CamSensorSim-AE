@@ -878,7 +878,7 @@ Nouvel outil `native/ae/check_effect.cpp` : un hôte minimal qui charge un `.aex
 | Objectif | 9 types, carte = processeur ; 7 caméras en 8, 16 et 32 bits |
 | Signal analogique | réglages et images identiques |
 
-**Limite :** cet hôte n'est pas After Effects. Il reste à ouvrir un vrai projet 2.4 et à essayer l'objectif dans After Effects. `plugin/` garde la 2.4 jusque-là.
+**Limite :** cet hôte n'est pas After Effects. L'utilisateur a ensuite installé la 2.5 dans After Effects et confirmé qu'elle marche (2026-12-17), sans préciser quels points ont été essayés. `plugin/` garde la 2.4 jusqu'à la publication.
 
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
