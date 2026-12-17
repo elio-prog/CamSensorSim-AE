@@ -196,6 +196,11 @@
   1.0,
   1.0
  ],
+ "sensor_size_mm": [
+  35.6,
+  23.8
+ ],
+ "sensor_size_source": "Sony, fiche technique ILCE-7SM2 (sony.co.id, sony.com.tw) : capteur Exmor CMOS plein format 35,6 x 23,8 mm.",
  "sensor_grid_source": "Sony A7S II : 4240 x 2832 photosites effectifs (12,0 Mpx), photosites carres (fiches techniques, comparatif apotelyt.com).",
  "video_modes": {
   "1080p": {

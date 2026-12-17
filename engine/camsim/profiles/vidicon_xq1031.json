@@ -55,5 +55,10 @@
   1.0,
   1.0
  ],
+ "sensor_size_mm": [
+  12.8,
+  9.6
+ ],
+ "sensor_size_source": "Surface balayee de 9,6 x 12,8 mm, diagonale utile 16 mm : fiche XQ1031/XQ1032, manuel Philips T12 'Vidicon and Newvicon camera tubes' (1987).",
  "sensor_grid_source": "Tube : 576 lignes de balayage utiles (PAL 625 lignes, ITU-R BT.601), image 4:3. Le balayage horizontal est continu : il est echantillonne ici au pas des lignes (768 points), la tache du faisceau fixe la vraie finesse."
 }

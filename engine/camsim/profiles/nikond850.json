@@ -182,6 +182,11 @@
   1.0,
   1.0
  ],
+ "sensor_size_mm": [
+  35.9,
+  23.9
+ ],
+ "sensor_size_source": "Nikon, fiche technique D850 (nikon.co.uk, nikonusa.com) : capteur CMOS FX 35,9 x 23,9 mm.",
  "sensor_grid_source": "Nikon D850 : 8256 x 5504 photosites effectifs (45,4 Mpx), photosites carres (apotelyt.com).",
  "video_modes": {
   "1080p": {

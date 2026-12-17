@@ -91,5 +91,10 @@
   11.6,
   13.6
  ],
+ "sensor_size_mm": [
+  8.9088,
+  6.5824
+ ],
+ "sensor_size_source": "Calcul : 768 x 484 photosites actifs de 11,6 x 13,6 um ; la fiche onsemi KAI-0373/D rev. 4 annonce 8,91 x 6,58 mm.",
  "sensor_grid_source": "Fiche onsemi KAI-0373/D rev. 4 : 768 x 484 photosites actifs de 11,6 x 13,6 um (zone utile 8,91 x 6,58 mm)."
 }

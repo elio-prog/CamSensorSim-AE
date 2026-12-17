@@ -54,5 +54,10 @@
   1.0,
   1.0
  ],
+ "sensor_size_mm": [
+  17.1,
+  12.8
+ ],
+ "sensor_size_source": "Surface balayee d'un tube de 30 mm en balayage normal : 12,8 x 17,1 mm (manuel Mullard 'Plumbicon camera tubes and accessories', 1987, notes generales). Hypothese : balayage normal, pas le balayage agrandi de 15,6 x 20,8 mm cite dans le meme manuel.",
  "sensor_grid_source": "Tube : 576 lignes de balayage utiles (PAL 625 lignes, ITU-R BT.601), image 4:3. Le balayage horizontal est continu : il est echantillonne ici au pas des lignes (768 points), la tache du faisceau fixe la vraie finesse."
 }

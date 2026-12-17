@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "engine"))
 
 from camsim import CameraSim, load_profile           # noqa: E402
 from camsim import resolution                        # noqa: E402
+from camsim.pipeline import PROFILE_DIR              # noqa: E402
 
 results = []
 
@@ -32,6 +33,21 @@ g_kai = resolution.sensor_grid(load_profile("kai0373_3ccd"), 1920, 1920)
 check("grille du KAI-0373, image carree", g_kai == (484, 568), "%d x %d (photosites de 11,6 x 13,6 um)" % (g_kai[1], g_kai[0]))
 g_a7 = resolution.sensor_grid(load_profile("sonya7s2"), 2000, 3000)
 check("grille du Sony A7S II, image 3:2", g_a7[1] == 4240 and abs(g_a7[0] - 2827) <= 1, "%d x %d" % (g_a7[1], g_a7[0]))
+
+# 1b. Taille physique du capteur (mm) : presente partout, et coherente avec la grille de photosites.
+for f in sorted(PROFILE_DIR.glob("*.json")):
+    p = load_profile(f.stem)
+    mm, px, um = p.get("sensor_size_mm"), p["sensor_pixels"], p["pixel_pitch_um"]
+    if not mm or not p.get("sensor_size_source"):
+        check("taille du capteur, " + f.stem, False, "sensor_size_mm ou sa source manque")
+        continue
+    if p.get("sensor_type") == "ccd":                # vrais pas de photosites : la taille en decoule
+        err = max(abs(px[i] * um[i] / 1000.0 / mm[i] - 1.0) for i in (0, 1))
+        check("taille du capteur, " + f.stem, err < 1e-3, "%g x %g mm = photosites x pas a %.3f %% pres" % (*mm, 100 * err))
+    else:                                            # photosites carres : meme proportion que la grille
+        err = abs((mm[0] / mm[1]) / (px[0] * um[0] / (px[1] * um[1])) - 1.0)
+        check("taille du capteur, " + f.stem, err < 5e-3, "%g x %g mm, pas de %.3f um, proportions a %.2f %% pres"
+              % (*mm, 1000.0 * mm[0] / px[0], 100 * err))
 
 # 2. Recueil de la lumiere : la quantite de lumiere est conservee.
 rng = np.random.default_rng(1)

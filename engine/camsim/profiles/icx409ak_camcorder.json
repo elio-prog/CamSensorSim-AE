@@ -107,6 +107,11 @@
   6.5,
   6.25
  ],
+ "sensor_size_mm": [
+  4.888,
+  3.6375
+ ],
+ "sensor_size_source": "Calcul : 752 x 582 photosites effectifs de 6,50 x 6,25 um (fiche Sony ICX409AK).",
  "sensor_grid_source": "Fiche Sony ICX409AK : 752 x 582 photosites effectifs de 6,50 x 6,25 um.",
  "dsp": {
   "enabled": true,

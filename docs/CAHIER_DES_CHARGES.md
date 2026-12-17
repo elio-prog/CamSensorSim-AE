@@ -48,6 +48,8 @@ Les références entre crochets renvoient à la section 7.
 ### 4.1 Optique
 **Hors périmètre** (décision du 2026-11-16). Rien de ce qui passe par l'objectif n'est émulé : diffraction, aberrations, aberration chromatique, distorsion, vignettage, flare, voile lumineux, défauts de lentille, flou de mise au point, flou de mouvement. L'utilisateur fait tout cela séparément. La simulation commence à la surface du capteur.
 
+**Exception (décision du 2026-12-17, demande de l'utilisateur) : les franges violettes.** Sont désormais dans le périmètre l'**aberration chromatique axiale** (LoCA : chaque longueur d'onde fait son point à une distance différente) et les effets du capteur associés, et rien d'autre. Distorsion, vignettage, flare, aberration latérale et flou de mouvement restent hors périmètre. L'effet est coupé par défaut. Spécification : `docs/FRANGES_VIOLETTES.md`.
+
 ### 4.2 Capteur
 - Filtres collés sur le capteur : filtre passe-bas (présent, absent, mal dimensionné) et filtre infrarouge (présent, retiré, fuyant).
 - Poussières sur le capteur.
@@ -190,7 +192,7 @@ Vérifiées en ligne le 2026-11-16, sauf mention contraire. La vérification por
 - **Sources :** rendus 3D Blender en EXR, séquences PNG ou vidéos rendues, compositions AE de motion design. Pas de vidéo réellement filmée. Les deux modes d'entrée (4.0 A et B) sont donc nécessaires.
 - **Familles de caméras :** les quatre. CMOS modernes, caméscopes CCD 1990-2000, caméras à tube 1960-1980, bas de gamme. Le moteur doit donc gérer dès le départ plusieurs types de capteurs (CMOS, CCD, tube) et l'entrelacement.
 - **Périmètre :** capteur + électronique + traitement d'image d'abord. L'enregistrement (codecs, bande) et le signal analogique (4.5) viendront ensuite par modules.
-- **Hors périmètre :** tout ce qui passe par l'objectif (voir 4.1), flou de mouvement compris. L'utilisateur le fait séparément. Ne pas l'émuler ni le proposer.
+- **Hors périmètre :** tout ce qui passe par l'objectif (voir 4.1), flou de mouvement compris. L'utilisateur le fait séparément. Ne pas l'émuler ni le proposer. **Exception du 2026-12-17 :** aberration chromatique axiale et effets capteur associés (franges violettes, voir 4.1).
 - **Séquence de test :** une séquence EXR 16 bits en 1920 × 1920. C'est le mode d'entrée A (lumière linéaire), le plus réaliste. Elle sert de base aux expériences.
 - **Résolution (2026-11-17) :** la simulation à la vraie grille du capteur doit rester **un choix**, y compris dans l'interface finale : l'utilisateur doit pouvoir garder la résolution de l'image ou prendre celle du capteur.
 - **Interface (2026-11-17) :** le panneau actuel (aperçu en image fixe, rendu à part) est provisoire. Il est peu agréable pour expérimenter. La cible est un **effet natif AE sur carte graphique** : résultat en direct, images clés sur tous les réglages, application à n'importe quel calque. L'utilisateur préfère d'abord **continuer le plan de base** (capteur, électronique, traitement) et faire l'interface plus tard. Le moteur Python reste la référence que l'effet natif devra reproduire.
@@ -773,6 +775,25 @@ Demande de l'utilisateur : « il manque certains effets ? » → « Oui, tout »
 - Effet : réglage « Calcul » ajouté en fin de liste (identifiant neuf), version 1.1.
 
 **Pas encore dans l'effet** (demandent toute la séquence ou une bibliothèque de codecs) : caméras à tube et rémanence, automatismes, déchirure d'image, enregistrement (DV, MJPEG, MPEG-2, H.264). Ces éléments restent dans le moteur Python (panneau). Voir la question ouverte sur le calcul de séquence (section 11).
+
+### Franges violettes, phase 0 (2026-12-17) : préparation
+Demande de l'utilisateur : intégrer les franges violettes. Le périmètre est élargi à l'aberration chromatique axiale seulement (4.1 et 10). Plan par phases dans `CLAUDE.md`, modèle dans `docs/FRANGES_VIOLETTES.md`.
+- **Fait :** chaque profil donne la taille physique de son capteur (`sensor_size_mm`, `sensor_size_source`). Le flou se calcule en µm sur le capteur ; il faut cette taille pour le convertir en pixels.
+
+| Profil | Taille (mm) | Source |
+|---|---|---|
+| Sony a7S II | 35,6 × 23,8 | Sony |
+| Nikon D850 | 35,9 × 23,9 | Nikon |
+| Canon 5D Mark IV | 36,0 × 24,0 | Canon |
+| Canon 70D | 22,5 × 15,0 | Canon |
+| Canon 700D | 22,3 × 14,9 | Canon |
+| Caméscope ICX409AK | 4,888 × 3,638 | photosites × pas (fiche Sony) |
+| 3 CCD KAI-0373 | 8,909 × 6,582 | photosites × pas ; fiche onsemi : 8,91 × 6,58 |
+| Plumbicon XQ1410 | 17,1 × 12,8 | manuel Mullard 1987, tube de 30 mm |
+| Vidicon XQ1031 | 12,8 × 9,6 | manuel Philips T12 1987 |
+
+- **Contrôle :** `tests/test_resolution.py` vérifie la présence de la taille et de sa source, l'égalité photosites × pas pour les CCD (0,1 %) et les proportions de la grille pour les autres (0,5 %).
+- **Limites :** pour le Plumbicon, la valeur vient des notes générales du manuel sur les tubes de 30 mm en balayage normal (hypothèse : pas le balayage agrandi de 15,6 × 20,8 mm). Aucun rendu ne change à cette phase : la taille n'est pas encore utilisée.
 
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
