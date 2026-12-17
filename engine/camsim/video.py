@@ -99,7 +99,7 @@ def video_frame(sim, rgb, frame):
     # 1. Partie de la fenetre lue qui recoit l'image (forme reelle des photosites).
     hs, ws = resolution.sensor_grid({"sensor_pixels": window, "pixel_pitch_um": p.get("pixel_pitch_um", (1, 1)),
                                      "name": p.get("name")}, h, w)
-    cam = sim.scene_to_cam(rgb)
+    cam = sim.scene_to_cam(rgb, window=window)
     # 2. Lumiere recueillie par chaque photosite, en deux temps pour ne pas fabriquer toute la grille :
     #    lignes d'abord (filtre passe-bas vertical a l'echelle des photosites), puis seules les lignes lues.
     cam = cv2.resize(np.ascontiguousarray(cam), (w, hs), interpolation=cv2.INTER_AREA)

@@ -258,6 +258,361 @@
    ]
   },
   {
+   "title": "Objectif (franges colorees)",
+   "items": [
+    {
+     "key": "lens_loca",
+     "label": "Aberration chromatique de l'objectif",
+     "type": "bool",
+     "default": false,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": null,
+     "hint": "Franges violettes autour des zones surexposees. Demande de la lumiere au-dela du blanc (32 bits)",
+     "integer": false
+    },
+    {
+     "key": "lens_preset",
+     "label": "Objectif type",
+     "type": "choice",
+     "default": "50_f14",
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": [
+      "50_f14",
+      "50_f12_ancien",
+      "apo",
+      "300_f4_ancien",
+      "300_f28_ed",
+      "kit_18_f35",
+      "cine_35_t2",
+      "smartphone",
+      "perso"
+     ],
+     "mut": null,
+     "hint": "Donne les valeurs laissees vides plus bas ; perso = tout a 0",
+     "integer": false
+    },
+    {
+     "key": "lens_f_number",
+     "label": "Ouverture (f/), vide = objectif type",
+     "type": "number",
+     "default": null,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0.95,
+      8
+     ],
+     "hint": "Fermer reduit la frange",
+     "integer": false
+    },
+    {
+     "key": "lens_focal_mm",
+     "label": "Focale (mm), vide = objectif type",
+     "type": "number",
+     "default": null,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": null,
+     "hint": "Agit si l'aberration suit la focale",
+     "integer": false
+    },
+    {
+     "key": "lens_zsec_um",
+     "label": "Spectre secondaire (um)",
+     "type": "number",
+     "default": null,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0,
+      300
+     ],
+     "hint": "Rouge et bleu flous, vert net",
+     "integer": false
+    },
+    {
+     "key": "lens_zprim_um",
+     "label": "Equilibre bleu / rouge (um)",
+     "type": "number",
+     "default": null,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      -150,
+      150
+     ],
+     "hint": "Negatif = bleu-violet, positif = rouge",
+     "integer": false
+    },
+    {
+     "key": "lens_zviolet_um",
+     "label": "Exces violet (um)",
+     "type": "number",
+     "default": null,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0,
+      400
+     ],
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_lambda0_nm",
+     "label": "Longueur d'onde nette (nm)",
+     "type": "number",
+     "default": 550.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      480,
+      600
+     ],
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_scale_with_focal",
+     "label": "Aberration proportionnelle a la focale",
+     "type": "bool",
+     "default": false,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": null,
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_defocus_um",
+     "label": "Defocus (um, + devant, - derriere)",
+     "type": "number",
+     "default": 0.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      -300,
+      300
+     ],
+     "hint": "Devant le plan net : franges magenta ; derriere : franges vertes",
+     "integer": false
+    },
+    {
+     "key": "lens_spherical",
+     "label": "Aberration spherique (-1 a 1)",
+     "type": "number",
+     "default": 0.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      -1,
+      1
+     ],
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_diffraction",
+     "label": "Diffraction",
+     "type": "bool",
+     "default": true,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": null,
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_eq_violet",
+     "label": "Egaliseur : violet (< 450 nm) x",
+     "type": "number",
+     "default": 1.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0,
+      4
+     ],
+     "hint": "Creatif : 5 = franges exagerees",
+     "integer": false
+    },
+    {
+     "key": "lens_eq_green",
+     "label": "Egaliseur : vert (490-570 nm) x",
+     "type": "number",
+     "default": 1.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0,
+      3
+     ],
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_eq_red",
+     "label": "Egaliseur : rouge (> 600 nm) x",
+     "type": "number",
+     "default": 1.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0,
+      3
+     ],
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_sensor_mm",
+     "label": "Largeur du capteur (mm), vide = profil",
+     "type": "number",
+     "default": null,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": null,
+     "hint": "Petit capteur = franges plus larges dans l'image",
+     "integer": false
+    },
+    {
+     "key": "lens_quality",
+     "label": "Precision",
+     "type": "choice",
+     "default": "rapide",
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": [
+      "exacte",
+      "rapide"
+     ],
+     "mut": null,
+     "hint": "",
+     "integer": false
+    },
+    {
+     "key": "lens_hl_rebuild_ev",
+     "label": "Blancs ecretes : reconstruction (diaph.)",
+     "type": "number",
+     "default": 0.0,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": [
+      0,
+      6
+     ],
+     "hint": "Approximation pour les sources 8/16 bits ; en 32 bits lineaire, inutile",
+     "integer": false
+    },
+    {
+     "key": "lens_hl_threshold",
+     "label": "Seuil des blancs ecretes",
+     "type": "number",
+     "default": 0.95,
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg",
+      "tube"
+     ],
+     "choices": null,
+     "mut": null,
+     "hint": "",
+     "integer": false
+    }
+   ]
+  },
+  {
    "title": "Obturateur",
    "items": [
     {

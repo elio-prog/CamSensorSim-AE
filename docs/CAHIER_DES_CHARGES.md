@@ -795,6 +795,36 @@ Demande de l'utilisateur : intégrer les franges violettes. Le périmètre est �
 - **Contrôle :** `tests/test_resolution.py` vérifie la présence de la taille et de sa source, l'égalité photosites × pas pour les CCD (0,1 %) et les proportions de la grille pour les autres (0,5 %).
 - **Limites :** pour le Plumbicon, la valeur vient des notes générales du manuel sur les tubes de 30 mm en balayage normal (hypothèse : pas le balayage agrandi de 15,6 × 20,8 mm). Aucun rendu ne change à cette phase : la taille n'est pas encore utilisée.
 
+### Franges violettes, phase 1 (2026-12-17) : modèle de référence en Python
+`engine/camsim/lens.py`, 19 réglages `lens_*` (groupe « Objectif (franges colorées) », coupé par défaut). L'effet After Effects ne l'a pas encore : phase 2.
+- **Principe :** la réponse de la caméra est découpée en 14 bandes de longueurs d'onde, chacune floutée avec son rayon, puis additionnée, avant le capteur. Point d'insertion unique : `CameraSim.scene_to_cam`. Aucun masque, aucune teinte imposée.
+- **Bandes :** 380, 410, 430, 450, 470, 490, 510, 530, 550, 570, 590, 620, 650, 690, 780 nm ; une valeur sur une borne compte pour moitié de chaque côté. Contre un calcul longueur d'onde par longueur d'onde (81), disque blanc, pixels de 4,4 µm : écart maximal 0,6 % du blanc. 18 bandes ne font pas mieux.
+- **Tables :** la sous-grille G' = 24 de la spec (§6.1) donnait jusqu'à 25 à 40 % d'erreur sur les couleurs très saturées. Décision de l'utilisateur (2026-12-17) : en natif, exporter les coefficients des spectres (double précision) et les courbes des caméras, et calculer la table complète au chargement. Erreur ajoutée : aucune.
+- **Sans courbes mesurées** (3 CCD, caméscope, tubes, `spectral=off`) : observateur CIE 1931 puis matrice du profil, réponses négatives ramenées à 0. C'est une approximation ; seule la répartition entre bandes en dépend.
+- **Taille des pixels :** largeur de l'image sur le capteur. Deux précisions par rapport à la spec : sur la vraie grille, les photosites rectangulaires (caméscope, 3 CCD) donnent une tache en ellipse en pixels, donc ronde sur le capteur ; en mode vidéo, c'est la fenêtre lue qui compte (5D Mark IV en 4K : frange 1,75 fois plus large).
+- **Précision « rapide »** (défaut) : les bandes dont les rayons tombent dans le même pas de 0,25 px sont floutées ensemble, avec leur rayon moyen.
+- **Ouverture et focale vides :** valeurs de l'objectif type.
+
+**Mesures** (`tests/test_lens.py`, 26 sur 26, Sony a7S II, 50 mm f/1,4, disque blanc à +3 diaphragmes, pixels de 4,4 µm)
+
+| Contrôle | Résultat |
+|---|---|
+| Objectif coupé | image identique bit à bit |
+| Objectif parfait (rayons nuls) | écart < 3·10⁻¹⁵, 5 caméras |
+| Largeur de la frange | 5,9 px à f/1,4 ; 3,1 à f/2,8 ; 1,5 à f/5,6 |
+| Rayons en HD, 450 et 400 nm | 0,8 et 2,0 px (spec §3.4) |
+| Objet devant, derrière le point | magenta, vert |
+| Détecteur de Kim et Park (2008) | 100 % des pixels de frange reconnus, 0 dans le disque |
+| Temps en HD (Python) | 3,5 s (rapide), 5,5 s (exacte) |
+
+**Écarts avec la spec.**
+- §9, test 5 : « pas de frange visible sous la saturation » n'est pas vérifié sur fond noir. Un disque à 0,5 a déjà un bord coloré, plus faible : c'est attendu, puisque le flou s'applique à toute la lumière. Le test contrôle donc que la couleur croît avec l'exposition et qu'elle est négligeable à 0,05.
+- §9, test 4 : à f/5,6, les trois premiers pixels du bord dépassent encore 1 % du blanc (tache de 1,5 px et dématriçage). Le contrôle est fait à 3-5 px du bord : 0,2 %.
+
+**Limites.** Pas de courbe Δz(λ) mesurée publiée pour un objectif précis ; les préréglages marqués (+) dans le code sont des extrapolations. Lentille mince, même tache dans tout le champ, ni coma ni sphérochromatisme complet. Une tache plus petite que le pixel (rayon < 0,5 px) ne floute rien. Franges coupées au bord du calque. Reconstruction des blancs 8/16 bits : approximation, pas de la physique.
+
+**Défaut antérieur constaté, non corrigé :** le filtre passe-bas optique (`filters.optical_low_pass`, actif par défaut à 1 px) est calculé par Fourier. Près d'un bord très contrasté, il ondule : pour un bord de 80 à 0, environ 1 % de la lumière à 2 px, en alternance sur plus de 15 px. Un vrai filtre à quatre points n'ondule pas. Le corriger changerait le rendu des projets existants : décision à prendre par l'utilisateur.
+
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
 - L'utilisateur a-t-il une vraie caméra à calibrer (proposition 5.1) ?

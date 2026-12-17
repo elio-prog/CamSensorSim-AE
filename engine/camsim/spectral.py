@@ -31,6 +31,9 @@ WL = np.arange(380, 781, 5, dtype=np.float64)          # 81 longueurs d'onde
 X = (WL - 380.0) / 400.0
 Z0 = 0.3                                                # luminosite de reference des reflectances ajustees
 GRID = 48                                               # taille des tables (par voie la plus forte)
+# Bandes de longueurs d'onde (nm) pour les aberrations de l'objectif (lens.py) : plus fines dans le
+# bleu-violet, ou la mise au point varie vite. 18 bandes ne font pas mieux que ces 14 (mesure : lens, cahier).
+BAND_EDGES = np.array([380, 410, 430, 450, 470, 490, 510, 530, 550, 570, 590, 620, 650, 690, 780], dtype=np.float64)
 
 
 def _load_json_spectra(path):
@@ -75,21 +78,76 @@ def spectrum(coef):
     return sigmoid(c[..., 0] * X * X + c[..., 1] * X + c[..., 2])
 
 
+# -------- decoupage par bandes de longueurs d'onde (utilise par lens.py)
+def band_weights():
+    """Part (B, 81) de chaque longueur d'onde dans chaque bande ; une valeur sur une borne compte a moitie."""
+    n = len(BAND_EDGES) - 1
+    w = np.zeros((n, len(WL)))
+    for b in range(n):
+        lo, hi = BAND_EDGES[b], BAND_EDGES[b + 1]
+        w[b] = (WL > lo) & (WL < hi)
+        w[b][WL == lo] = 1.0 if b == 0 else 0.5
+        w[b][WL == hi] = 1.0 if b == n - 1 else 0.5
+    return w
+
+
+def band_centres(response):
+    """Longueur d'onde moyenne (nm) de chaque bande, ponderee par la reponse (81, 3) de la camera."""
+    w = band_weights() * np.maximum(response, 0.0).sum(axis=1)
+    total = w.sum(axis=1)
+    middle = 0.5 * (BAND_EDGES[:-1] + BAND_EDGES[1:])
+    return np.where(total > 0, (w @ WL) / np.where(total > 0, total, 1.0), middle)
+
+
+def matrix_response(ap1_to_cam):
+    """Reponse (81, 3) d'une camera connue par sa seule matrice : observateur CIE 1931, D65, puis matrice.
+
+    Approximation : seule la repartition entre les bandes en depend, pas la couleur finale.
+    """
+    return Spectral.base()["w_xyz"] @ (np.asarray(ap1_to_cam) @ XYZ_D65_TO_AP1).T
+
+
+def band_table(response):
+    """Fractions (B, 3, G, G, 3) : part de chaque bande dans la reponse de la camera a chaque couleur.
+
+    Somme sur les bandes = 1. Les reponses negatives (matrice) sont ramenees a 0.
+    """
+    spec = spectrum(Spectral.base()["coef"])                     # (3, G, G, 81)
+    r = np.stack([np.maximum((spec * w) @ response, 0.0) for w in band_weights()])
+    total = r.sum(axis=0)
+    return np.where(total > 0, r / np.where(total > 0, total, 1.0), 1.0 / len(r))
+
+
+class ChromaLookup:
+    """Position de chaque pixel dans les tables par chromaticite (memes cases que Spectral.scene_to_cam)."""
+
+    def __init__(self, ap1):
+        x = np.maximum(np.asarray(ap1, dtype=np.float64), 0.0)
+        m = x.max(axis=-1)
+        self.k = x.argmax(axis=-1)
+        n = x / np.where(m > 0, m, 1.0)[..., None]
+        g = GRID - 1
+        u = np.where(self.k == 0, n[..., 1], n[..., 0]) * g
+        v = np.where(self.k == 2, n[..., 1], n[..., 2]) * g
+        self.i = np.clip(np.floor(u).astype(int), 0, g - 1)
+        self.j = np.clip(np.floor(v).astype(int), 0, g - 1)
+        self.fu, self.fv = (u - self.i)[..., None], (v - self.j)[..., None]
+
+    def __call__(self, table):
+        """Table (3, G, G, 3) -> valeur interpolee (..., 3)."""
+        k, i, j, fu, fv = self.k, self.i, self.j, self.fu, self.fv
+        return (table[k, i, j] * ((1 - fu) * (1 - fv)) + table[k, i + 1, j] * (fu * (1 - fv))
+                + table[k, i, j + 1] * ((1 - fu) * fv) + table[k, i + 1, j + 1] * (fu * fv))
+
+
 class Spectral:
     """Reconstruction des spectres et reponse d'une camera. Les tables sont mises en cache sur disque."""
 
     _base = None
 
     def __init__(self, ssf_file):
-        if Spectral._base is None:
-            cmf, d65 = load_cmf(), load_d65()
-            w = cmf * d65[:, None]
-            w = w / w[:, 1].sum()                               # Y d'une reflectance de 1 = 1
-            Spectral._base = {"cmf": cmf, "d65": d65, "w_xyz": w, "coef": None}
-        b = Spectral._base
+        b = Spectral.base()
         self.d65 = b["d65"]
-        if b["coef"] is None:
-            b["coef"], b["fit_err"] = self._coef_tables()
         self.coef, self.fit_err = b["coef"], b["fit_err"]
         ssf = load_ssf(ssf_file)
         self.ssf = ssf / ssf.max()
@@ -100,10 +158,27 @@ class Spectral:
         self.resp_lut = resp / (white.max() * Z0)
         self.xyz_to_cam = self._fit_matrix()
 
+    @classmethod
+    def base(cls):
+        """Donnees communes a toutes les cameras : observateur CIE, D65, coefficients des spectres."""
+        if Spectral._base is None:
+            cmf, d65 = load_cmf(), load_d65()
+            w = cmf * d65[:, None]
+            w = w / w[:, 1].sum()                               # Y d'une reflectance de 1 = 1
+            b = {"cmf": cmf, "d65": d65, "w_xyz": w}
+            b["coef"], b["fit_err"] = cls._coef_tables(w)
+            Spectral._base = b
+        return Spectral._base
+
+    @property
+    def response(self):
+        """Reponse (81, 3) de la camera par longueur d'onde, lumiere D65 comprise."""
+        return self.d65[:, None] * self.ssf
+
     # -------- ajustement des spectres (Jakob et Hanika 2019)
-    def _coef_tables(self):
+    @classmethod
+    def _coef_tables(cls, w):
         cache = DATA / "rawtoaces-data" / ("_coef_jakob2019_%d.npy" % GRID)
-        w = Spectral._base["w_xyz"]
         if cache.exists():
             coef = np.load(cache, allow_pickle=False)
         else:
@@ -115,10 +190,10 @@ class Spectral:
                 t[..., k] = Z0
                 t[..., others[0]] = Z0 * g[:, None]
                 t[..., others[1]] = Z0 * g[None, :]
-                coef[k] = self._fit(t.reshape(-1, 3), w).reshape(GRID, GRID, 3)
+                coef[k] = cls._fit(t.reshape(-1, 3), w).reshape(GRID, GRID, 3)
             np.save(cache, coef, allow_pickle=False)
         # erreur d'ajustement (en ACEScg, relative a la voie la plus forte)
-        err = np.abs(self._ap1_of(spectrum(coef), w) - self._targets()).max(axis=-1) / Z0
+        err = np.abs(cls._ap1_of(spectrum(coef), w) - cls._targets()).max(axis=-1) / Z0
         return coef, err
 
     @staticmethod
@@ -136,25 +211,26 @@ class Spectral:
     def _ap1_of(spec, w):
         return (spec @ w) @ XYZ_D65_TO_AP1.T
 
-    def _fit(self, targets, w, iters=60):
+    @classmethod
+    def _fit(cls, targets, w, iters=60):
         """Levenberg-Marquardt sur les 3 coefficients, pour toutes les couleurs a la fois."""
         n = len(targets)
         c = np.zeros((n, 3))
         lam = np.full(n, 1e-2)
-        res = self._ap1_of(spectrum(c), w) - targets
+        res = cls._ap1_of(spectrum(c), w) - targets
         cost = (res ** 2).sum(-1)
         for _ in range(iters):
             J = np.zeros((n, 3, 3))
             for j in range(3):
                 d = np.zeros(3)
                 d[j] = 1e-4
-                J[:, :, j] = (self._ap1_of(spectrum(c + d), w) - targets - res) / 1e-4
+                J[:, :, j] = (cls._ap1_of(spectrum(c + d), w) - targets - res) / 1e-4
             A = np.einsum("nij,nik->njk", J, J)
             gvec = np.einsum("nij,ni->nj", J, res)
             A = A + lam[:, None, None] * np.eye(3)[None] * (np.einsum("nii->ni", A)[:, :, None] + 1e-9)
             step = -np.linalg.solve(A, gvec[..., None])[..., 0]
             c_new = c + step
-            res_new = self._ap1_of(spectrum(c_new), w) - targets
+            res_new = cls._ap1_of(spectrum(c_new), w) - targets
             cost_new = (res_new ** 2).sum(-1)
             ok = cost_new < cost
             c[ok], res[ok], cost[ok] = c_new[ok], res_new[ok], cost_new[ok]

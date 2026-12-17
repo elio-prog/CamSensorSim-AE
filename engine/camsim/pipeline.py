@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import analog, camdsp, resolution, video
+from . import analog, camdsp, lens, resolution, video
 from .auto import Automatics
 from .color import CameraColor
 from .filters import optical_low_pass, subpixel_shift
@@ -29,6 +29,26 @@ DEFAULTS = {
     "flicker_hz": 0.0,           # scintillement de l'eclairage (100 = secteur europeen) ; 0 = aucun
     "flicker_depth": 0.0,        # profondeur du scintillement, de 0 a 1
     "flicker_phase": 0.0,
+    # Objectif : aberration chromatique axiale, cause des franges violettes (voir lens.py)
+    "lens_loca": False,
+    "lens_preset": "50_f14",     # objectif type ; donne les valeurs laissees a None ci-dessous
+    "lens_f_number": None,       # ouverture ; la frange diminue en 1/N
+    "lens_focal_mm": None,       # n'agit que si lens_scale_with_focal
+    "lens_zsec_um": None,        # spectre secondaire : rouge et bleu font leur point derriere le vert
+    "lens_zprim_um": None,       # equilibre : < 0 bleu-violet, > 0 rouge-magenta
+    "lens_zviolet_um": None,     # remontee rapide sous 440 nm
+    "lens_lambda0_nm": 550.0,    # longueur d'onde nette
+    "lens_scale_with_focal": False,  # aberration proportionnelle a la focale (zoom)
+    "lens_defocus_um": 0.0,      # defocus du sujet, cote image ; > 0 devant le plan net, < 0 derriere
+    "lens_spherical": 0.0,       # -1 a 1 : tache au bord marque ou au centre plein
+    "lens_diffraction": True,
+    "lens_eq_violet": 1.0,       # egaliseur creatif des bandes ; un gris net reste neutre
+    "lens_eq_green": 1.0,
+    "lens_eq_red": 1.0,
+    "lens_sensor_mm": None,      # largeur du capteur ; None = profil
+    "lens_quality": "rapide",    # "exacte", ou "rapide" : rayons voisins (0,25 px) floutes ensemble
+    "lens_hl_rebuild_ev": 0.0,   # APPROXIMATION pour les sources 8/16 bits ecretees ; 0 = coupe
+    "lens_hl_threshold": 0.95,
     # Filtre passe-bas colle sur le capteur : ecart des 4 points, en pixels
     "olpf_h_px": 1.0,            # 1 = annule le moire (valeur theorique) ; 0 = pas de filtre
     "olpf_v_px": 1.0,
@@ -225,6 +245,11 @@ class CameraSim:
             self.color = CameraColor(self.spectral.xyz_to_cam)
         else:
             self.color = CameraColor(self.profile["xyz_d65_to_cam"])
+        self.lens = None
+        if self.settings["lens_loca"]:
+            from .spectral import matrix_response
+            resp = self.spectral.response if self.spectral is not None else matrix_response(self.color.ap1_to_cam)
+            self.lens = lens.Lens(self.settings, self.profile, resp)
         self.dsp = camdsp.dsp_params(self.settings, self.profile)
         self.auto = Automatics(self.settings)
         self.analog = analog.params(self.settings)
@@ -237,10 +262,17 @@ class CameraSim:
             self.sensor = Sensor(self.profile, self.settings)
             self.tube = None
 
-    def scene_to_cam(self, scene_ap1):
-        """Scene ACEScg -> reponse brute de la camera (spectrale si active, sinon matrice)."""
+    def scene_to_cam(self, scene_ap1, window=None):
+        """Scene ACEScg -> reponse brute de la camera (spectrale si active, sinon matrice), objectif compris.
+
+        window : partie du capteur lue en mode video, en photosites (fixe la taille physique d'un pixel).
+        """
         x = np.asarray(scene_ap1, dtype=np.float64)
-        return self.spectral.scene_to_cam(x) if self.spectral is not None else self.color.scene_to_cam(x)
+        s = self.settings
+        if self.lens is not None:
+            x = lens.rebuild_highlights(x, float(s["lens_hl_rebuild_ev"]), float(s["lens_hl_threshold"]))
+        cam = self.spectral.scene_to_cam(x) if self.spectral is not None else self.color.scene_to_cam(x)
+        return cam if self.lens is None else self.lens.apply(x, cam, window)
 
     def describe(self):
         return self.tube.describe() if self.tube is not None else self.sensor.describe()

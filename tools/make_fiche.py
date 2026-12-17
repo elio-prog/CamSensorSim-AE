@@ -8,7 +8,7 @@ zone sombre unie, barres noires et blanches.
 Sortie : out/fiche/cards.json (images en JPEG base64 + textes) et un resume dans la console, qui
 signale les reglages dont l'effet est trop faible pour se voir sur la scene.
 
-Usage : python tools/make_fiche.py
+Usage : python tools/make_fiche.py [debut de cle]   (ex. lens_ : ces reglages seulement, dans cards_lens.json)
 """
 import base64
 import io
@@ -67,6 +67,43 @@ def scene():
     return img.astype(np.float32)
 
 
+def scene_lens():
+    """Scene des franges : branches fines devant un ciel surexpose (+2 diaphragmes), points brillants dans le noir."""
+    import cv2
+    img = np.full((H, W, 3), 4.0, np.float32)
+    img[:, :300] *= np.linspace(1.0, 0.6, H, dtype=np.float32)[:, None, None]
+    rng = np.random.default_rng(11)
+    mask = np.zeros((H, W), np.float32)
+
+    def branch(x, y, angle, length, thick):
+        if length < 9:
+            return
+        x2, y2 = x + length * np.cos(angle), y - length * np.sin(angle)
+        q = lambda v: int(round(v * 16))                                        # noqa: E731
+        cv2.line(mask, (q(x), q(y)), (q(x2), q(y2)), 1.0, max(1, int(round(thick))), cv2.LINE_AA, 4)
+        for a in (rng.uniform(0.2, 0.6), -rng.uniform(0.2, 0.6)):
+            branch(x2, y2, angle + a, length * rng.uniform(0.68, 0.85), thick * 0.68)
+    branch(70, H + 5, 1.5, 72, 10)
+    branch(205, H + 5, 1.75, 66, 8)
+    mask[:, 296:] = 0
+    img = img * (1 - mask[..., None]) + np.float32([0.03, 0.025, 0.02]) * mask[..., None]
+    img[:, 300:] = 0.012
+    yy, xx = np.mgrid[0:H, 0:W]
+    for cx, cy, r, v in ((360, 60, 12, 40.0), (430, 60, 4, 80.0), (350, 130, 2, 80.0), (395, 130, 5, 8.0), (440, 130, 5, 2.0)):
+        img[(xx - cx) ** 2 + (yy - cy) ** 2 <= r * r] = v
+    img[180:240, 330:450] = 8.0
+    img[196:224, 350:430] = 0.02
+    return img
+
+
+def run_python(img, frame=3, profile=0, **kw):
+    """Moteur Python : pour les reglages de l'objectif, pas encore portes dans le coeur natif (phase 2)."""
+    from camsim import CameraSim
+    kw.pop("dsp_mode", None)
+    key = {A7S: "sonya7s2", C700D: "canoneos700d"}[profile]
+    return CameraSim(key, **kw).process_frame(img.astype(np.float64), frame)[0].astype(np.float32)
+
+
 def panned(img, dx):
     """La scene deplacee de dx pixels (panoramique), bords en miroir."""
     import cv2
@@ -109,6 +146,7 @@ S = []
 # Zones a agrandir (x, y, largeur, hauteur) pour les effets tres localises.
 SPOT = (340, 20, 90, 90)          # point tres lumineux
 DARK = (0, 205, 120, 65)          # zone sombre unie
+FRANGE = (320, 25, 130, 75)       # points brillants de la scene des franges
 ZOOM = {"clip_full_well": SPOT, "ccd_antiblooming": SPOT, "ccd_smear_gain": SPOT, "hot_pixel_fraction": DARK,
         "hot_pixel_gain": DARK, "dead_pixel_fraction": (20, 10, 110, 60), "stuck_pixel_fraction": (20, 10, 110, 60),
         "adc_sparkle_rate": DARK, "ccd_cti_v": SPOT, "ccd_cti_h": SPOT, "demosaic": (190, 10, 100, 60),
@@ -121,7 +159,7 @@ ZOOM = {"clip_full_well": SPOT, "ccd_antiblooming": SPOT, "ccd_smear_gain": SPOT
 
 def add(group, name, key, val, shown, prof, base, text, cond=None):
     S.append(dict(group=group, name=name, key=key, val=val, shown=shown, prof=prof, base=base, text=text, cond=cond,
-                  zoom=ZOOM.get(key)))
+                  zoom=FRANGE if key.startswith("lens_") else ZOOM.get(key)))
 
 
 G = "Camera et espace de travail"
@@ -156,6 +194,60 @@ add(G, "Temperature du capteur (C)", "temperature_c", 70, "70 °C (au lieu de 30
 add(G, "Numero de serie (graine)", "seed", 7, "7 (au lieu de 1)", A7S, dict(iso=6400),
     "Change d'exemplaire de camera : les memes defauts, mais a d'autres endroits (pixels chauds, rayures, grain fige). "
     "L'image se ressemble ; seule la difference montre le changement.")
+
+G = "Objectif (franges colorees)"
+# L'exemple est un extrait a l'echelle 1 d'une image HD plein format : 480 px sur 8,9 mm de capteur.
+# Filtre passe-bas coupe : ses ondulations pres des points tres lumineux se meleraient aux franges.
+HD1 = dict(lens_sensor_mm=8.9, olpf_h_px=0.0, olpf_v_px=0.0)
+L = dict(HD1, lens_loca=True)
+TELE = dict(L, lens_preset="300_f4_ancien")
+add(G, "Aberration chromatique de l'objectif", "lens_loca", True, "Coche", A7S, HD1,
+    "Les franges violettes. Le verre ne met pas toutes les couleurs au point au meme endroit : le violet et le rouge "
+    "sont un peu flous quand le vert est net. Autour d'une zone surexposee, ce flou deborde sur le fond sombre. "
+    "Il faut une source en 32 bits, avec de la lumiere au-dela du blanc. L'effet est fin : un a quelques pixels en HD.")
+add(G, "Objectif type", "lens_preset", "300_f4_ancien", "300 mm f/4 ancien", A7S, L,
+    "Remplit les valeurs de l'objectif (ouverture, focale, aberrations). Un vieux teleobjectif frange beaucoup, un "
+    "objectif apochromatique presque pas. Une partie des valeurs sont des estimations, pas des mesures.", "aberration cochee")
+add(G, "Ouverture (f/)", "lens_f_number", 5.6, "f/5,6 (au lieu de 1,4)", A7S, L,
+    "Fermer le diaphragme reduit la frange : deux fois moins large quand le nombre f/ double.", "aberration cochee")
+add(G, "Focale (mm)", "lens_focal_mm", 135, "135 (au lieu de 50)", A7S, dict(L, lens_scale_with_focal=True),
+    "L'aberration grandit avec la focale. N'agit que si « LoCA proportionnelle a la focale » est cochee.",
+    "« LoCA proportionnelle a la focale » cochee")
+add(G, "Spectre secondaire (um)", "lens_zsec_um", 200, "200 (au lieu de 35)", A7S, L,
+    "Ecart de mise au point du rouge et du bleu par rapport au vert : halo magenta.", "aberration cochee")
+add(G, "Equilibre bleu / rouge (um)", "lens_zprim_um", 100, "100 (au lieu de -5)", A7S, L,
+    "Deplace la frange vers le rouge (positif) ou vers le bleu-violet (negatif).", "aberration cochee")
+add(G, "Exces violet (um)", "lens_zviolet_um", 400, "400 (au lieu de 60)", A7S, L,
+    "Flou supplementaire du violet profond (sous 440 nm) : voile violet plus large et plus doux.", "aberration cochee")
+add(G, "Longueur d'onde nette (nm)", "lens_lambda0_nm", 620, "620 (au lieu de 550)", A7S, TELE,
+    "Couleur sur laquelle la mise au point est faite. 550 = vert. Vers le rouge, la frange devient bleue.", "aberration cochee")
+add(G, "LoCA proportionnelle a la focale", "lens_scale_with_focal", True, "Coche", A7S, dict(L, lens_focal_mm=135),
+    "L'aberration suit la focale : pratique pour simuler un zoom avec un seul objectif type.", "aberration cochee")
+add(G, "Defocus (um, + devant, - derriere)", "lens_defocus_um", -100, "-100 (derriere)", A7S, L,
+    "Toute l'image est un peu floue. Objet devant le point : franges magenta ; derriere : franges vertes. En "
+    "micrometres sur le capteur.", "aberration cochee")
+add(G, "Aberration spherique", "lens_spherical", 1, "1", A7S, dict(L, lens_defocus_um=150),
+    "Repartition de la lumiere dans la tache de flou : bord marque ou centre plein.", "aberration cochee, zone floue")
+add(G, "Diffraction", "lens_diffraction", False, "Decochee", A7S, dict(L, lens_f_number=22, lens_sensor_mm=3),
+    "Flou naturel de la lumiere qui passe par une petite ouverture. Sur un plein format en HD elle reste plus petite que le pixel ; elle compte sur un petit capteur (exemple : f/22, 3 mm de large).", "aberration cochee")
+add(G, "Egaliseur : violet x", "lens_eq_violet", 5, "x 5", A7S, L,
+    "Creatif : renforce la lumiere violette dans les franges. Un gris net reste neutre.", "aberration cochee")
+add(G, "Egaliseur : vert x", "lens_eq_green", 3, "x 3", A7S, dict(L, lens_defocus_um=-60),
+    "Creatif : meme chose pour le vert (franges des objets derriere le point).", "aberration cochee")
+add(G, "Egaliseur : rouge x", "lens_eq_red", 4, "x 4", A7S, TELE,
+    "Creatif : meme chose pour le rouge.", "aberration cochee")
+add(G, "Largeur du capteur (mm)", "lens_sensor_mm", 4, "4 (au lieu de 8,9)", A7S, L,
+    "Taille physique de l'image sur le capteur. Plus petit capteur, meme objectif : frange plus large dans l'image. "
+    "-1 = celle de la camera.", "aberration cochee")
+add(G, "Precision", "lens_quality", "exacte", "Exacte (au lieu de Rapide)", A7S, dict(L, shot_noise=False, read_noise_model="off"),
+    "« Rapide » floute ensemble les couleurs dont le flou est presque egal (a 0,25 px pres). La difference est "
+    "pratiquement invisible.", "aberration cochee")
+add(G, "Blancs ecretes : reconstruction (diaph.)", "lens_hl_rebuild_ev", 4, "+4", A7S, dict(TELE, clip_scene=True),
+    "Approximation, pour les sources 8 ou 16 bits : leurs blancs s'arretent a 1, il n'y a plus de lumiere a etaler. "
+    "Ce reglage leur en redonne. Inutile en 32 bits lineaire.", "source 8/16 bits")
+add(G, "Seuil des blancs ecretes", "lens_hl_threshold", 0.5, "0,5 (au lieu de 0,95)", A7S,
+    dict(TELE, clip_scene=True, lens_hl_rebuild_ev=4),
+    "Niveau a partir duquel un pixel est considere comme un blanc ecrete.", "reconstruction > 0")
 
 G = "Resolution et lecture video"
 add(G, "Resolution de la simulation", "resolution", 1, "Vraie grille du capteur", CAM, {},
@@ -468,14 +560,24 @@ def main():
         k = "i%d" % len(images)
         images[k] = b64
         return k
+    img_lens = scene_lens()
+
+    def render(lens, **kw):
+        if not lens:
+            return run(img, **kw)
+        return run_python(np.minimum(img_lens * 0.25, 1.0) if kw.pop("clip_scene", False) else img_lens, **kw)
+    only = sys.argv[1] if len(sys.argv) > 1 else ""                            # ex. lens_ : ces cles seulement
     for s in S:
+        if not s["key"].startswith(only):
+            continue
+        is_lens = s["key"].startswith("lens_")
         base = dict(AE_DEFAULTS, profile=s["prof"], **s["base"])
-        k = json.dumps(base, sort_keys=True)
+        k = json.dumps([is_lens, base], sort_keys=True)
         if k not in cache:
-            u8 = srgb(run(img, **base))
+            u8 = srgb(render(is_lens, **base))
             cache[k] = (u8, store(jpeg(u8)))
         before, before_id = cache[k]
-        after = srgb(run(img, **dict(base, **{s["key"]: s["val"]})))
+        after = srgb(render(is_lens, **dict(base, **{s["key"]: s["val"]})))
         d = np.abs(after.astype(float) - before.astype(float)).max(-1)
         mean = float(d.mean())
         gain = 255.0 / max(np.percentile(d, 99.7), 1.0)
@@ -489,7 +591,7 @@ def main():
         if mean < 0.3:
             weak.append(s["name"])
     scene_id = store(jpeg(srgb(img)))
-    (OUT / "cards.json").write_text(json.dumps(dict(scene=scene_id, images=images, cards=cards)), encoding="utf-8")
+    (OUT / ("cards_%s.json" % only.strip("_") if only else "cards.json")).write_text(json.dumps(dict(scene=scene_id, images=images, cards=cards)), encoding="utf-8")
     print("\n%d reglages, %d a effet faible : %s" % (len(cards), len(weak), ", ".join(weak)))
 
 
