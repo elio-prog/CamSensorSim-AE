@@ -5,6 +5,7 @@ valeurs peuvent differer d'un electron quand un calcul en double tombe exactemen
 
 Usage : python tests/compare_gpu.py   (apres compilation de native/ avec le CUDA Toolkit)
 """
+import os
 import subprocess
 import sys
 import tempfile
@@ -86,7 +87,39 @@ compare("glissement de bits", profile=0, bitslip=2, **DET)
 compare("lignes qui glissent (cumulees)", profile=0, line_shift_rate=0.1, line_shift_max_px=12, line_shift_persist=1, **DET)
 compare("lignes qui glissent", profile=0, line_shift_rate=0.1, line_shift_max_px=12, **DET)
 
-# 4. Vitesse en 1920 x 1080.
+# 4. Franges colorees de l'objectif (gros plan : lens_sensor_mm=3, des rayons de plusieurs pixels).
+LENS = dict(lens_loca=1, lens_sensor_mm=3)
+DET = dict(DET, quantize=0)                           # sans l'arrondi du convertisseur, qui cacherait de petits ecarts
+
+
+def used_gpu(img, **kw):
+    """Le journal confirme que la camera a ete calculee sur la carte (pas de repli silencieux)."""
+    with tempfile.TemporaryDirectory() as td:
+        a, b = Path(td) / "in.raw", Path(td) / "out.raw"
+        img.astype("<f4").tofile(a)
+        r = subprocess.run([str(CLI), str(a), str(b), str(img.shape[1]), str(img.shape[0]), "0", "gpu=1"] +
+                           ["%s=%s" % kv for kv in kw.items()], capture_output=True, text=True, env=dict(os.environ, CAMSIM_TIMING="1"))
+        return "carte graphique : oui" in r.stderr and "k_lens_blur" in r.stderr
+
+
+check("objectif calcule sur la carte", used_gpu(img, profile=0, **LENS), "journal : oui")
+for prof in (0, 1):
+    for spec in (0, 1):
+        compare("objectif, profil %d, spectral %d" % (prof, spec), profile=prof, spectral=spec, **DET, **LENS)
+for i in range(9):
+    compare("objectif type %d" % i, profile=0, lens_loca=1, lens_preset=i, **DET)
+for name, kw in (("precision exacte", dict(lens_exact=1)), ("spherique, devant", dict(lens_spherical=0.8, lens_defocus_um=80)),
+                 ("spherique, derriere", dict(lens_spherical=-0.8, lens_defocus_um=-80)), ("grand flou", dict(lens_defocus_um=900)),
+                 ("flou plus large que l'image", dict(lens_defocus_um=6000)), ("egaliseur", dict(lens_eq_violet=5, lens_eq_green=0.5)),
+                 ("blancs 8/16 bits", dict(lens_hl_rebuild_ev=3, lens_hl_threshold=0.4)), ("sans ecretage", dict(clip_full_well=0, clip_highlights=0)),
+                 ("sans filtre passe-bas", dict(olpf_h_px=0, olpf_v_px=0)), ("vraie grille", dict(resolution=1))):
+    if name == "vraie grille":                        # photosites 4240 x 2832 : image petite, calcul en grand
+        compare("objectif, " + name, tol_exact=True, profile=0, lens_loca=1, **kw, **DET)
+    else:
+        compare("objectif, " + name, profile=0, **LENS, **kw, **DET)
+compare("objectif, bruit complet", tol_exact=False, profile=0, iso=6400, **LENS)
+
+# 5. Vitesse en 1920 x 1080.
 rng = np.random.default_rng(0)
 big = (0.1 * np.exp(rng.standard_normal((1080, 1920, 3)))).astype(np.float32)
 t = {}
@@ -97,6 +130,11 @@ for g in (0, 1):
         best = min(best, float(ms.split()[0]))
     t[g] = best
 check("vitesse 1920 x 1080", t[1] < t[0], "processeur %.0f ms, carte graphique %.0f ms (avec les transferts)" % (t[0], t[1]))
+
+for name, kw in (("50 mm f/1,4", {}), ("exacte", dict(lens_exact=1)), ("defocus 1,5 mm", dict(lens_defocus_um=1500)),
+                 ("defocus 5 mm, spherique", dict(lens_defocus_um=5000, lens_spherical=0.5))):
+    ms = [float(native(big, 0, gpu=g, warmup=1, profile=0, lens_loca=1, **kw)[1].split()[0]) if g or "5 mm, s" not in name else None for g in (0, 1)]
+    print("      objectif en HD, %s : processeur %s, carte %.0f ms" % (name, "non mesure" if ms[0] is None else "%.0f ms" % ms[0], ms[1]))
 
 print("\n%d / %d comparaisons reussies" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

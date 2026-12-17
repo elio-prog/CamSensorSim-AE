@@ -93,6 +93,24 @@ void disk_kernel(LensGroup& g, double spherical) {
             sum += a;
         }
     for (double& k : g.kernel) k /= sum;
+    // Convolution directe, mais la partie interieure d'une ligne, de poids egal, passe par une somme cumulee
+    // si elle est longue ; le reste, pixel par pixel.
+    const int KW = 2 * nx + 1;
+    for (int j = 0; j < 2 * ny + 1; ++j) {
+        const double* k = &g.kernel[(size_t)j * KW];
+        LensRun r{KW, -1, -1, 0};
+        for (int a = 0; a < KW;) {
+            int b = a + 1;
+            while (b < KW && k[b] == k[a]) ++b;
+            if (k[a] > 0) {
+                r.lo = std::min(r.lo, a);
+                r.hi = b;
+                if (b - a >= 12 && b - a > r.b - r.a) { r.a = a; r.b = b; }
+            }
+            a = b;
+        }
+        g.runs.push_back(r);
+    }
 }
 
 // Bords en miroir sans repeter le bord (cv2.BORDER_REFLECT_101), pour un debordement quelconque.
@@ -229,22 +247,7 @@ void lens_apply(const LensPlan& plan, const float* scene, std::vector<float>& ca
             for (int64_t i = 0; i < (int64_t)N * 3; ++i) out[i] += pad[i];
             continue;
         }
-        // Convolution directe. Sur une ligne du noyau, la partie interieure du disque a partout le meme poids :
-        // si elle est longue, elle passe par une somme cumulee de la ligne d'image ; le reste, pixel par pixel.
         const int KW = 2 * nx + 1;
-        struct Run { int a, b; };
-        std::vector<Run> runs(2 * ny + 1, Run{0, 0});          // [a, b) de poids egal
-        for (int j = 0; j < 2 * ny + 1; ++j) {
-            const double* k = &g.kernel[(size_t)j * KW];
-            int best = 0;
-            for (int a = 0; a < KW;) {
-                int b = a + 1;
-                while (b < KW && k[b] == k[a]) ++b;
-                if (b - a > best && k[a] > 0) { best = b - a; runs[j] = {a, b}; }
-                a = b;
-            }
-            if (best < 12) runs[j] = {0, 0};
-        }
 #pragma omp parallel
         {
             std::vector<double> acc((size_t)w * 3), cum((size_t)(W + 1) * 3);
@@ -254,7 +257,7 @@ void lens_apply(const LensPlan& plan, const float* scene, std::vector<float>& ca
                 for (int j = 0; j < 2 * ny + 1; ++j) {
                     const float* src = &pad[(size_t)mirror(y + j - ny, h) * W * 3];
                     const double* k = &g.kernel[(size_t)j * KW];
-                    const Run run = runs[j];
+                    const LensRun run = g.runs[j];
                     if (run.b > run.a) {
                         for (int c = 0; c < 3; ++c) cum[c] = 0;
                         for (int i = 0; i < W * 3; ++i) cum[i + 3] = cum[i] + src[i];
@@ -262,8 +265,10 @@ void lens_apply(const LensPlan& plan, const float* scene, std::vector<float>& ca
                         const double *hi = &cum[(size_t)run.b * 3], *lo = &cum[(size_t)run.a * 3];
                         for (int i = 0; i < w * 3; ++i) acc[i] += wt * (hi[i] - lo[i]);
                     }
-                    for (int t = 0; t < KW; ++t) {
-                        if (k[t] == 0 || (t >= run.a && t < run.b)) continue;
+                    for (int t = run.lo; t < run.hi; ++t) {
+                        if (t == run.a) t = run.b;
+                        if (t >= run.hi) break;
+                        if (k[t] == 0) continue;
                         const double wt = k[t];
                         const float* p = src + (size_t)t * 3;
                         for (int i = 0; i < w * 3; ++i) acc[i] += wt * p[i];

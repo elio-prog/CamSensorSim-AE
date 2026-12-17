@@ -648,8 +648,59 @@ std::vector<double> separate(const std::vector<double>& p, int h, int w, double 
 // Chaine complete d'un appareil photo (mosaique de Bayer, sans lecture video) sur la carte graphique.
 // Le processeur prepare les petites tables (defauts des colonnes et des lignes, pannes d'adressage, seuils du
 // convertisseur, glissements de lignes), exactement comme expose_plane ; la carte fait le travail par photosite.
+// Franges colorees de l'objectif sur la carte (lens_apply) : d_cam est remplace.
+bool lens_gpu(gpu::Session& S, const LensPlan& plan, gpu::DevPtr d_scene, gpu::DevPtr d_cam, int w, int h) {
+    size_t nmax = 0;
+    bool any_run = false;
+    for (const LensGroup& g : plan.groups) {
+        nmax = std::max(nmax, (size_t)g.nx);
+        for (const LensRun& r : g.runs) any_run |= r.b > r.a;
+    }
+    const size_t N = (size_t)w * h, Wmax = w + 2 * nmax;
+    gpu::DevPtr d_pad = S.alloc(Wmax * h * 3 * sizeof(float)), d_sum = S.alloc(N * 3 * sizeof(float));
+    gpu::DevPtr d_cum = S.alloc(any_run ? (Wmax + 1) * h * 3 * sizeof(double) : 1);
+    if (!S.ok()) return false;
+    S.zero(d_sum, N * 3 * sizeof(float));
+    int G = LENS_G;
+    for (const LensGroup& g : plan.groups) {
+        static const std::vector<double> one(1, 1.0);
+        static const std::vector<LensRun> one_run(1, LensRun{0, -1, -1, 1});
+        const std::vector<double>& k = g.kernel.empty() ? one : g.kernel;
+        const std::vector<LensRun>& runs = g.kernel.empty() ? one_run : g.runs;
+        gpu::DevPtr d_t = S.alloc(g.table.size() * sizeof(double)), d_k = S.alloc(k.size() * sizeof(double));
+        gpu::DevPtr d_r = S.alloc(runs.size() * sizeof(LensRun));
+        if (!S.ok()) return false;
+        S.upload(d_t, g.table.data(), g.table.size() * sizeof(double));
+        S.upload(d_k, k.data(), k.size() * sizeof(double));
+        S.upload(d_r, runs.data(), runs.size() * sizeof(LensRun));
+        int nx = g.nx, ny = g.ny, W = w + 2 * nx;
+        bool run = false;
+        double reads = 0;                              // lectures par pixel
+        for (const LensRun& r : runs) {
+            run |= r.b > r.a;
+            reads += std::max(0, r.hi - r.lo) - (r.b - r.a) + 2;
+        }
+        { void* a[] = {&d_scene, &d_cam, &d_t, &d_pad, &w, &h, &nx, &G}; S.launch("k_lens_split", (size_t)W * h, a); }
+        if (run) { void* a[] = {&d_pad, &d_cum, &W, &h}; S.launch("k_lens_cum", (size_t)h * 3, a); }
+        // Tres gros flous : par tranches de lignes, car Windows arrete un calcul de plus de 2 s sur la carte.
+        const int slice = (int)std::clamp(2e9 / (reads * w), 1.0, (double)h);
+        for (int y0 = 0; y0 < h; y0 += slice) {
+            int rows = std::min(slice, h - y0);
+            void* a[] = {&d_pad, &d_cum, &d_sum, &d_k, &d_r, &w, &h, &nx, &ny, &y0, &rows};
+            S.launch("k_lens_blur", (size_t)w * rows, a);
+            if (slice < h) S.sync();
+        }
+        if (!S.ok()) return false;
+    }
+    int n = (int)N;
+    double g0 = plan.white_gain[0], g1 = plan.white_gain[1], g2 = plan.white_gain[2];
+    void* a[] = {&d_sum, &d_cam, &n, &g0, &g1, &g2};
+    return S.launch("k_lens_end", N, a);
+}
+
 bool bayer_gpu(const Ctx& C, const Settings& s, int64_t frame, const float* rgb_in, int w, int h, int x0, int y0,
-               bool spectral, const double* a2c, const double* wbp, const double* c2a, std::vector<float>& result) {
+               bool spectral, const double* a2c, const double* wbp, const double* c2a, const LensPlan* lens,
+               std::vector<float>& result) {
     if (!gpu::available()) return false;
     const Profile& P = *C.P;
     const size_t N = (size_t)w * h;
@@ -742,6 +793,12 @@ bool bayer_gpu(const Ctx& C, const Settings& s, int64_t frame, const float* rgb_
         if (p && bytes) S.upload(p, data, bytes);
         return p;
     };
+    std::vector<float> rebuilt;                        // blancs 8/16 bits : calcul leger, fait par le processeur
+    if (lens && s.lens.hl_rebuild_ev > 0) {
+        rebuilt.assign(rgb_in, rgb_in + N * 3);
+        lens_rebuild(rebuilt, s.lens.hl_rebuild_ev, s.lens.hl_threshold);
+        rgb_in = rebuilt.data();
+    }
     gpu::DevPtr d_rgb = up(rgb_in, N * 3 * sizeof(float));
     gpu::DevPtr d_cam = S.alloc(N * 3 * sizeof(float)), d_tmp = S.alloc(N * 3 * sizeof(float));
     gpu::DevPtr d_lut = spectral ? up(P.lut, (size_t)3 * P.lut_size * P.lut_size * 3 * sizeof(float)) : 0;
@@ -759,6 +816,7 @@ bool bayer_gpu(const Ctx& C, const Settings& s, int64_t frame, const float* rgb_
 
     // 1. Scene -> camera ; 2. filtre passe-bas (horizontal puis vertical).
     { void* a[] = {&d_rgb, &d_cam, &d_lut, &G}; S.launch("k_scene_to_cam", N, a); }
+    if (lens && !lens_gpu(S, *lens, d_rgb, d_cam, w, h)) return false;
     int ch = 3, horiz;
     for (int pass = 0; pass < 2; ++pass) {
         const double d = pass == 0 ? s.olpf_h_px : s.olpf_v_px;
@@ -859,11 +917,14 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
     const double* c2a = spectral ? P.s_cam_to_ap1_wb : P.cam_to_ap1_wb;
 
     // Appareil photo sans lecture video : toute la chaine sur la carte graphique si demande et possible.
-    // Objectif actif : le processeur, tant que les franges ne sont pas portees sur la carte.
-    if (s.use_gpu && s.lens.loca && log_enabled()) log("  objectif : processeur");
-    if (s.use_gpu && !s.lens.loca && P.kind == KIND_BAYER && !video && !rgb_field2) {
+    LensPlan lens;
+    if (s.lens.loca) {
+        const int window[2] = {video ? video->window_w : 0, video ? video->window_h : 0};
+        lens = lens_plan(P, s, spectral, w, h, video ? window : nullptr);
+    }
+    if (s.use_gpu && P.kind == KIND_BAYER && !video && !rgb_field2) {
         std::vector<float> res;
-        const bool ok = bayer_gpu(C, s, frame, rgb_in, w, h, x0, y0, spectral, a2c, wbp, c2a, res);
+        const bool ok = bayer_gpu(C, s, frame, rgb_in, w, h, x0, y0, spectral, a2c, wbp, c2a, s.lens.loca ? &lens : nullptr, res);
         if (log_enabled()) log("  camera sur la carte graphique : %s", ok ? "oui" : "non (processeur)");
         if (ok) {
             *ow = w;
@@ -875,11 +936,7 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
     // 1. Scene -> RVB de la camera (matrice, ou table spectrale de spectral.Spectral.scene_to_cam),
     //    puis decalage des capteurs (3 CCD) et filtre passe-bas (pipeline._to_camera).
     const int G = P.lut_size;
-    LensPlan lens;
-    if (s.lens.loca) {
-        const int window[2] = {video ? video->window_w : 0, video ? video->window_h : 0};
-        lens = lens_plan(P, s, spectral, w, h, video ? window : nullptr);
-    }
+    if (s.use_gpu && s.lens.loca && log_enabled()) log("  objectif : processeur");
     auto to_camera = [&](const float* rgb_in) {
     std::vector<float> rebuilt;
     if (s.lens.loca && s.lens.hl_rebuild_ev > 0) {

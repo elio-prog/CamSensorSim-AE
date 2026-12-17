@@ -78,6 +78,86 @@ extern "C" __global__ void k_scene_to_cam(const float* rgb, float* cam, const fl
     for (int c = 0; c < 3; ++c) cam[i * 3 + c] = (float)o[c];
 }
 
+// ------------------------------------------------------------------ 1b. franges de l'objectif (lens_apply)
+// Double precision comme le processeur, et memes additions dans le meme ordre : les sommes cumulees gardent peu
+// d'operations par pixel.
+
+// Part de la lumiere d'un groupe de bandes, bords en miroir en largeur (pad : W = w + 2 nx colonnes).
+extern "C" __global__ void k_lens_split(const float* scene, const float* cam, const double* table, float* pad, int w, int h, int nx, int G) {
+    const int n = blockIdx.x * blockDim.x + threadIdx.x, W = w + 2 * nx;
+    if (n >= W * h) return;
+    const long long i = ((long long)(n / W) * w + reflect(n % W - nx, w)) * 3;
+    const double v[3] = {fmax(0.0, (double)scene[i]), fmax(0.0, (double)scene[i + 1]), fmax(0.0, (double)scene[i + 2])};
+    int k = 0;
+    if (v[1] > v[k]) k = 1;
+    if (v[2] > v[k]) k = 2;
+    const double m = v[k] > 0 ? v[k] : 1.0;
+    const double u = v[k == 0 ? 1 : 0] / m * (G - 1), q = v[k == 2 ? 1 : 2] / m * (G - 1);
+    const int iu = clampi((int)u, 0, G - 2), iq = clampi((int)q, 0, G - 2);
+    const double fu = u - iu, fq = q - iq;
+    const double w00 = (1 - fu) * (1 - fq), w10 = fu * (1 - fq), w01 = (1 - fu) * fq, w11 = fu * fq;
+    const double* T = table + ((long long)(k * G + iu) * G + iq) * 3;
+    for (int c = 0; c < 3; ++c)
+        pad[(long long)n * 3 + c] = (float)((T[c] * w00 + T[G * 3 + c] * w10 + T[3 + c] * w01 + T[G * 3 + 3 + c] * w11) * cam[i + c]);
+}
+
+// Somme cumulee de chaque ligne et de chaque couleur (un fil par ligne et par couleur).
+extern "C" __global__ void k_lens_cum(const float* pad, double* cum, int W, int h) {
+    const int n = blockIdx.x * blockDim.x + threadIdx.x;
+    if (n >= h * 3) return;
+    const int y = n / 3, c = n % 3;
+    const float* p = pad + (long long)y * W * 3 + c;
+    double* o = cum + (long long)y * (W + 1) * 3 + c;
+    double s = 0.0;
+    o[0] = 0.0;
+    for (int x = 0; x < W; ++x) {
+        s += p[(long long)x * 3];
+        o[(long long)(x + 1) * 3] = s;
+    }
+}
+
+// Tache du groupe ajoutee a out, pour les lignes [y0, y0 + rows). runs : lo, a, b, hi de chaque ligne du noyau.
+extern "C" __global__ void k_lens_blur(const float* pad, const double* cum, float* out, const double* kernel, const int* runs,
+                                       int w, int h, int nx, int ny, int y0, int rows) {
+    const int n = blockIdx.x * blockDim.x + threadIdx.x;
+    if (n >= w * rows) return;
+    const int x = n % w, y = y0 + n / w, W = w + 2 * nx, KW = 2 * nx + 1;
+    double r = 0.0, g = 0.0, b = 0.0;
+    for (int j = 0; j <= 2 * ny; ++j) {
+        const int lo = runs[j * 4], ra = runs[j * 4 + 1], rb = runs[j * 4 + 2], hi = runs[j * 4 + 3];
+        const int sy = reflect(y + j - ny, h);
+        const double* k = kernel + (long long)j * KW;
+        if (rb > ra) {
+            const double* C = cum + ((long long)sy * (W + 1) + x) * 3;
+            const double *e = C + rb * 3, *s = C + ra * 3;
+            const double wt = k[ra];
+            r += wt * (e[0] - s[0]);
+            g += wt * (e[1] - s[1]);
+            b += wt * (e[2] - s[2]);
+        }
+        const float* p = pad + ((long long)sy * W + x) * 3;
+        for (int t = lo; t < hi; ++t) {
+            if (t == ra) t = rb;
+            if (t >= hi) break;
+            const double wt = k[t];
+            r += wt * p[t * 3];
+            g += wt * p[t * 3 + 1];
+            b += wt * p[t * 3 + 2];
+        }
+    }
+    float* o = out + ((long long)y * w + x) * 3;
+    o[0] += (float)r;
+    o[1] += (float)g;
+    o[2] += (float)b;
+}
+
+extern "C" __global__ void k_lens_end(const float* out, float* cam, int n, double g0, double g1, double g2) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    const double g[3] = {g0, g1, g2};
+    for (int c = 0; c < 3; ++c) cam[(long long)i * 3 + c] = (float)(fmaxf(out[(long long)i * 3 + c], 0.0f) * g[c]);
+}
+
 // ------------------------------------------------------------------ 2. filtre passe-bas optique (filter_axis)
 // Somme compensee en simple precision (Neumaier) : la carte grand public calcule 64 fois plus lentement en
 // double ; la somme compensee donne la meme precision qu'une somme en double, pour un cout de simple precision.

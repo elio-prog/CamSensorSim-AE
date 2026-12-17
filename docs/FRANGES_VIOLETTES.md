@@ -224,6 +224,10 @@ respectant `ThreadShare`. Tolérance natif ↔ Python : 1e-5 relatif, sans bruit
 - Tant que la phase 3 n'est pas faite : si `lens_loca` est actif, `process_impl` n'utilise pas `bayer_gpu`, et
   le journal l'indique.
 
+Fait en phase 3 (2026-12-17), noyaux `k_lens_split`, `k_lens_cum`, `k_lens_blur`, `k_lens_end`. Différence avec le
+plan ci-dessus : calcul en **double**, pas en `float` compensé. Les sommes cumulées laissent peu d'opérations par
+pixel, donc le double reste rapide, et l'image est identique à celle du processeur.
+
 ### 6.4 Effet After Effects
 - Nouveau groupe juste après « Prise de vue » (place physique dans la chaîne). Numéros disque 210 et plus
   (§7), `disk_id()` adapté. Test d'ouverture d'un projet 2.4 obligatoire.

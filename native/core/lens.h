@@ -7,6 +7,12 @@
 
 namespace camsim {
 
+// Une ligne du noyau : poids non nuls dans [lo, hi) ; [a, b) : longue partie de poids egal (interieur du
+// disque), prise d'un coup par une somme cumulee de la ligne d'image (a = b : pas de telle partie).
+struct LensRun {
+    int lo, a, b, hi;
+};
+
 // Un groupe de bandes floutees ensemble.
 struct LensGroup {
     double rx = 0, ry = 0, side = 1;
@@ -14,6 +20,7 @@ struct LensGroup {
     std::vector<double> table;               // part du groupe dans la reponse, par couleur : 3 x G x G x 3
     int nx = 0, ny = 0;                      // demi-tailles du noyau ; noyau vide : pas de flou
     std::vector<double> kernel;              // (2 ny + 1) x (2 nx + 1), somme 1
+    std::vector<LensRun> runs;               // une par ligne du noyau
 };
 
 struct LensPlan {

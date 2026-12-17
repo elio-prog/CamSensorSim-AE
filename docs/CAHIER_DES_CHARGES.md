@@ -845,6 +845,27 @@ En mode vidéo, la tolérance du test est de 5·10⁻⁵ au lieu de 1·10⁻⁵ 
 
 **Non fait : l'effet 2.5 n'est ni compilé ni essayé dans After Effects.** Le SDK d'Adobe n'est plus sur le PC. Il reste à le compiler, puis à ouvrir un projet 2.4. `plugin/` contient toujours la version 2.4.
 
+### Franges violettes, phase 3 (2026-12-17) : carte graphique
+- **Quatre noyaux** dans `native/gpu/kernels.cu` : part de lumière de chaque groupe de bandes, somme cumulée des lignes, tache, fin. Branchés dans `bayer_gpu`, avant le filtre passe-bas et le capteur. Même algorithme et même ordre d'addition que le processeur, en double précision.
+- **Quand :** appareils photo, hors mode vidéo. Pour les 3 CCD, le caméscope et le mode vidéo, la caméra reste calculée par le processeur (journal : « objectif : processeur »).
+- **Très gros flous :** calculés par tranches de lignes, car Windows arrête un calcul de plus de 2 s sur la carte.
+- **Blancs 8/16 bits reconstruits :** cette étape légère reste sur le processeur, avant l'envoi.
+
+**Contrôle** (`compare_gpu.py`, 57 sur 57, dont 25 pour l'objectif, sans l'arrondi du convertisseur) : écart nul entre la carte et le processeur, bruit compris.
+
+| Image (RTX 4070 SUPER, i5-14600KF) | Processeur | Carte |
+|---|---|---|
+| HD, 50 mm f/1,4 | 232 ms | 45 ms |
+| HD, défocus 1,5 mm | 867 ms | 163 ms |
+| 1920 × 1920, a7S II, vraie grille | 1,5 s | 0,26 s |
+| 4K UHD | 1,1 s | 0,20 s |
+| HD, D850, vraie grille (45 Mpx) | 7,5 s | 1,7 s |
+| HD, D850, vraie grille, défocus 0,3 mm | 25,7 s | 5,0 s |
+
+**Limites.** Avec l'aberration sphérique, l'intérieur de la tache n'a plus un poids égal : la somme cumulée ne sert plus. Un cas extrême (défocus de 5 mm et aberration sphérique, en HD) prend 20 s sur la carte ; à 0,3 mm, 0,14 s. Essayé sur une seule carte.
+
+**Toujours non fait :** compiler l'effet 2.5 et l'essayer dans After Effects (SDK à retélécharger).
+
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
 - L'utilisateur a-t-il une vraie caméra à calibrer (proposition 5.1) ?
