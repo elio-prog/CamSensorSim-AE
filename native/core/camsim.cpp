@@ -658,7 +658,7 @@ bool lens_gpu(gpu::Session& S, const LensPlan& plan, gpu::DevPtr d_scene, gpu::D
     }
     const size_t N = (size_t)w * h, Wmax = w + 2 * nmax;
     gpu::DevPtr d_pad = S.alloc(Wmax * h * 3 * sizeof(float)), d_sum = S.alloc(N * 3 * sizeof(float));
-    gpu::DevPtr d_cum = S.alloc(any_run ? (Wmax + 1) * h * 3 * sizeof(double) : 1);
+    gpu::DevPtr d_cum = S.alloc(any_run ? (Wmax + 1) * h * 3 * 2 * sizeof(float) : 1);
     if (!S.ok()) return false;
     S.zero(d_sum, N * 3 * sizeof(float));
     int G = LENS_G;
@@ -667,11 +667,17 @@ bool lens_gpu(gpu::Session& S, const LensPlan& plan, gpu::DevPtr d_scene, gpu::D
         static const std::vector<LensRun> one_run(1, LensRun{0, -1, -1, 1});
         const std::vector<double>& k = g.kernel.empty() ? one : g.kernel;
         const std::vector<LensRun>& runs = g.kernel.empty() ? one_run : g.runs;
-        gpu::DevPtr d_t = S.alloc(g.table.size() * sizeof(double)), d_k = S.alloc(k.size() * sizeof(double));
+        // Poids en deux morceaux simples (haut + bas) : la carte calcule tres lentement en double.
+        std::vector<float> k2(k.size() * 2);
+        for (size_t i = 0; i < k.size(); ++i) {
+            k2[i * 2] = (float)k[i];
+            k2[i * 2 + 1] = (float)(k[i] - (double)k2[i * 2]);
+        }
+        gpu::DevPtr d_t = S.alloc(g.table.size() * sizeof(double)), d_k = S.alloc(k2.size() * sizeof(float));
         gpu::DevPtr d_r = S.alloc(runs.size() * sizeof(LensRun));
         if (!S.ok()) return false;
         S.upload(d_t, g.table.data(), g.table.size() * sizeof(double));
-        S.upload(d_k, k.data(), k.size() * sizeof(double));
+        S.upload(d_k, k2.data(), k2.size() * sizeof(float));
         S.upload(d_r, runs.data(), runs.size() * sizeof(LensRun));
         int nx = g.nx, ny = g.ny, W = w + 2 * nx;
         bool run = false;

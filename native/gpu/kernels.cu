@@ -101,54 +101,72 @@ extern "C" __global__ void k_lens_split(const float* scene, const float* cam, co
         pad[(long long)n * 3 + c] = (float)((T[c] * w00 + T[G * 3 + c] * w10 + T[3 + c] * w01 + T[G * 3 + 3 + c] * w11) * cam[i + c]);
 }
 
-// Somme cumulee de chaque ligne et de chaque couleur (un fil par ligne et par couleur).
-extern "C" __global__ void k_lens_cum(const float* pad, double* cum, int W, int h) {
+// Somme cumulee de chaque ligne et de chaque couleur (un fil par ligne et par couleur), calculee en double et
+// rangee en deux morceaux simples (haut, bas).
+extern "C" __global__ void k_lens_cum(const float* pad, float2* cum, int W, int h) {
     const int n = blockIdx.x * blockDim.x + threadIdx.x;
     if (n >= h * 3) return;
     const int y = n / 3, c = n % 3;
     const float* p = pad + (long long)y * W * 3 + c;
-    double* o = cum + (long long)y * (W + 1) * 3 + c;
+    float2* o = cum + (long long)y * (W + 1) * 3 + c;
     double s = 0.0;
-    o[0] = 0.0;
+    o[0] = make_float2(0.0f, 0.0f);
     for (int x = 0; x < W; ++x) {
         s += p[(long long)x * 3];
-        o[(long long)(x + 1) * 3] = s;
+        const float hi = (float)s;
+        o[(long long)(x + 1) * 3] = make_float2(hi, (float)(s - (double)hi));
     }
 }
 
+// Somme compensee en simple precision (Neumaier) : la carte grand public calcule 64 fois plus lentement en
+// double ; la somme compensee donne la meme precision qu'une somme en double, pour un cout de simple precision.
+__device__ __forceinline__ void kadd(float& s, float& c, float v) {
+    const float t = s + v;
+    c += (fabsf(s) >= fabsf(v)) ? (s - t) + v : (v - t) + s;
+    s = t;
+}
+
 // Tache du groupe ajoutee a out, pour les lignes [y0, y0 + rows). runs : lo, a, b, hi de chaque ligne du noyau.
-extern "C" __global__ void k_lens_blur(const float* pad, const double* cum, float* out, const double* kernel, const int* runs,
+// kernel : chaque poids en deux morceaux (haut + bas = double). Les pixels lus un par un passent par la somme
+// compensee, les longues parties egales par la difference de deux valeurs de la somme cumulee (difference exacte
+// des morceaux hauts, plus celle des morceaux bas).
+extern "C" __global__ void k_lens_blur(const float* pad, const float2* cum, float* out, const float* kernel, const int* runs,
                                        int w, int h, int nx, int ny, int y0, int rows) {
     const int n = blockIdx.x * blockDim.x + threadIdx.x;
     if (n >= w * rows) return;
     const int x = n % w, y = y0 + n / w, W = w + 2 * nx, KW = 2 * nx + 1;
-    double r = 0.0, g = 0.0, b = 0.0;
+    float r = 0.0f, g = 0.0f, b = 0.0f, er = 0.0f, eg = 0.0f, eb = 0.0f;
+    #define LTAP(s, e, v) { const float vv = (v), p1 = kh * vv; kadd(s, e, p1); e += fmaf(kh, vv, -p1) + kl * vv; }
+    #define LRUN(s, e, u, v) { const float d = u.x - v.x, q = d - u.x, low = ((u.x - (d - q)) - (v.x + q)) + (u.y - v.y); \
+                               LTAP(s, e, d) e += kh * low; }
     for (int j = 0; j <= 2 * ny; ++j) {
         const int lo = runs[j * 4], ra = runs[j * 4 + 1], rb = runs[j * 4 + 2], hi = runs[j * 4 + 3];
         const int sy = reflect(y + j - ny, h);
-        const double* k = kernel + (long long)j * KW;
-        if (rb > ra) {
-            const double* C = cum + ((long long)sy * (W + 1) + x) * 3;
-            const double *e = C + rb * 3, *s = C + ra * 3;
-            const double wt = k[ra];
-            r += wt * (e[0] - s[0]);
-            g += wt * (e[1] - s[1]);
-            b += wt * (e[2] - s[2]);
+        const float* k = kernel + (long long)j * KW * 2;
+        const bool run = rb > ra;
+        if (run) {
+            const float2* C = cum + ((long long)sy * (W + 1) + x) * 3;
+            const float2 *e = C + rb * 3, *s = C + ra * 3;
+            const float kh = k[ra * 2], kl = k[ra * 2 + 1];
+            LRUN(r, er, e[0], s[0])
+            LRUN(g, eg, e[1], s[1])
+            LRUN(b, eb, e[2], s[2])
         }
         const float* p = pad + ((long long)sy * W + x) * 3;
         for (int t = lo; t < hi; ++t) {
-            if (t == ra) t = rb;
-            if (t >= hi) break;
-            const double wt = k[t];
-            r += wt * p[t * 3];
-            g += wt * p[t * 3 + 1];
-            b += wt * p[t * 3 + 2];
+            if (run && t == ra) { t = rb; if (t >= hi) break; }
+            const float kh = k[t * 2], kl = k[t * 2 + 1];
+            LTAP(r, er, p[t * 3])
+            LTAP(g, eg, p[t * 3 + 1])
+            LTAP(b, eb, p[t * 3 + 2])
         }
     }
+    #undef LRUN
+    #undef LTAP
     float* o = out + ((long long)y * w + x) * 3;
-    o[0] += (float)r;
-    o[1] += (float)g;
-    o[2] += (float)b;
+    o[0] += r + er;
+    o[1] += g + eg;
+    o[2] += b + eb;
 }
 
 extern "C" __global__ void k_lens_end(const float* out, float* cam, int n, double g0, double g1, double g2) {
@@ -159,14 +177,6 @@ extern "C" __global__ void k_lens_end(const float* out, float* cam, int n, doubl
 }
 
 // ------------------------------------------------------------------ 2. filtre passe-bas optique (filter_axis)
-// Somme compensee en simple precision (Neumaier) : la carte grand public calcule 64 fois plus lentement en
-// double ; la somme compensee donne la meme precision qu'une somme en double, pour un cout de simple precision.
-__device__ __forceinline__ void kadd(float& s, float& c, float v) {
-    const float t = s + v;
-    c += (fabsf(s) >= fabsf(v)) ? (s - t) + v : (v - t) + s;
-    s = t;
-}
-
 extern "C" __global__ void k_filter_axis(const float* in, float* out, int w, int h, int ch, const double* k, int R, int horizontal) {
     __shared__ float kh[129], kl[129];                    // coefficient en deux morceaux (haut + bas = double)
     for (int t = threadIdx.x; t <= 2 * R && t < 129; t += blockDim.x) {

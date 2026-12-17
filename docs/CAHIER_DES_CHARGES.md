@@ -880,6 +880,24 @@ Nouvel outil `native/ae/check_effect.cpp` : un hôte minimal qui charge un `.aex
 
 **Limite :** cet hôte n'est pas After Effects. L'utilisateur a ensuite installé la 2.5 dans After Effects et confirmé qu'elle marche (2026-12-17), sans préciser quels points ont été essayés. `plugin/` garde la 2.4 jusqu'à la publication.
 
+### Franges violettes, flou accéléré sur la carte (2026-12-17)
+
+Dans After Effects, en 2000 × 2500 avec l'objectif, une image prenait environ 0,55 s, dont 0,38 s sur la carte. Le flou, répété pour une dizaine de groupes de bandes, en prenait l'essentiel, car les cartes grand public calculent très lentement en double.
+
+`k_lens_blur` travaille maintenant en simple précision avec somme compensée, comme le filtre passe-bas : poids en deux morceaux, et somme cumulée (calculée en double) rangée en deux morceaux. Le découpage et l'ordre des calculs ne changent pas.
+
+| 2000 × 2500, 50 mm f/1,4 | Flou, avant | Flou, après | Image (hors AE), avant | Image (hors AE), après |
+|---|---|---|---|---|
+| Net | 59 ms | 28 ms | 128 ms | 96 ms |
+| Défocus 0,1 mm | 305 ms | 60 ms | 376 ms | 129 ms |
+| Défocus 0,3 mm | 377 ms | 88 ms | 452 ms | 159 ms |
+| Défocus 1 mm | 980 ms | 194 ms | 1058 ms | 273 ms |
+| Défocus 0,3 mm et aberration sphérique | 1442 ms | 186 ms | 1513 ms | 258 ms |
+
+Le cas extrême (défocus de 5 mm et aberration sphérique, en HD) passe de 20 s à 7 s.
+
+**Contrôle :** l'écart avec le processeur n'est plus nul mais reste de 6,4e-8 au plus (`compare_gpu.py`, 57 sur 57, limite 1e-6). `check_effect.py` : 14 sur 14. Essayé sur une seule carte, et pas encore dans After Effects.
+
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
 - L'utilisateur a-t-il une vraie caméra à calibrer (proposition 5.1) ?
