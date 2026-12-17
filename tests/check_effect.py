@@ -89,6 +89,11 @@ check("case decochee", np.array_equal(base, render(NEW, {220: 300})), "le defocu
 check("objectif actif", np.isfinite(lens).all() and not np.array_equal(base, lens), "ecart max %.3g" % np.abs(lens - base).max())
 gap = max(float(np.abs(render(NEW, {**ON, 212: k, 220: 300, 209: 1}) - render(NEW, {**ON, 212: k, 220: 300, 209: 2})).max()) for k in range(1, 10))
 check("objectif, carte = processeur", gap <= 1e-6, "9 objectifs, ecart max %.2g" % gap)
+# Mouvement ignore (203) : son estimation differe un peu entre carte et processeur sur la seconde trame du
+# camescope (0,003 au plus, deja en 2.4, objectif coupe). On mesure ici l'objectif seul.
+gap = max(float(np.abs(render(NEW, {**ON, **c, 203: 2, 209: 1}) - render(NEW, {**ON, **c, 203: 2, 209: 2})).max())
+          for c in ({1: 6}, {1: 7}, {1: 3, 13: 2}, {1: 1, 13: 3}))
+check("objectif, carte = processeur (3 CCD, camescope, video)", gap <= 1e-5, "ecart max %.2g" % gap)
 ok = all(np.isfinite(render(NEW, {**ON, 1: c}, bits=b).astype(float)).all() for c in range(1, 8) for b in (8, 16, 32))
 check("objectif, 7 cameras, 8/16/32 bits", ok, "aucune erreur")
 

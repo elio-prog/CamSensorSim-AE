@@ -92,14 +92,14 @@ LENS = dict(lens_loca=1, lens_sensor_mm=3)
 DET = dict(DET, quantize=0)                           # sans l'arrondi du convertisseur, qui cacherait de petits ecarts
 
 
-def used_gpu(img, **kw):
+def used_gpu(img, line="camera sur la carte graphique : oui", **kw):
     """Le journal confirme que la camera a ete calculee sur la carte (pas de repli silencieux)."""
     with tempfile.TemporaryDirectory() as td:
         a, b = Path(td) / "in.raw", Path(td) / "out.raw"
         img.astype("<f4").tofile(a)
         r = subprocess.run([str(CLI), str(a), str(b), str(img.shape[1]), str(img.shape[0]), "0", "gpu=1"] +
                            ["%s=%s" % kv for kv in kw.items()], capture_output=True, text=True, env=dict(os.environ, CAMSIM_TIMING="1"))
-        return "carte graphique : oui" in r.stderr and "k_lens_blur" in r.stderr
+        return line in r.stderr and "k_lens_blur" in r.stderr
 
 
 check("objectif calcule sur la carte", used_gpu(img, profile=0, **LENS), "journal : oui")
@@ -117,6 +117,12 @@ for name, kw in (("precision exacte", dict(lens_exact=1)), ("spherique, devant",
         compare("objectif, " + name, tol_exact=True, profile=0, lens_loca=1, **kw, **DET)
     else:
         compare("objectif, " + name, profile=0, **LENS, **kw, **DET)
+# Cameras calculees par le processeur : seul le flou de l'objectif passe par la carte.
+for name, kw in (("3 CCD", dict(profile=5)), ("camescope", dict(profile=6)), ("video, sauts de lignes", dict(profile=2, video_mode=1)),
+                 ("video, vraie grille", dict(profile=0, video_mode=2))):
+    check("objectif, %s, flou sur la carte" % name, used_gpu(img, line="objectif : carte graphique", **kw, **LENS), "journal : oui")
+    compare("objectif, " + name, **kw, **DET, **LENS)
+    compare("objectif, %s, bruit complet" % name, tol_exact=False, iso=3200, **kw, **LENS)
 compare("objectif, bruit complet", tol_exact=False, profile=0, iso=6400, **LENS)
 
 # 5. Vitesse en 1920 x 1080.

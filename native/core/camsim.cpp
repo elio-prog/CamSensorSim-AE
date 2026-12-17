@@ -704,6 +704,22 @@ bool lens_gpu(gpu::Session& S, const LensPlan& plan, gpu::DevPtr d_scene, gpu::D
     return S.launch("k_lens_end", N, a);
 }
 
+// Le flou de l'objectif seul sur la carte, pour les cameras dont le reste est calcule par le processeur
+// (3 CCD, camescope, lecture video). Faux si la carte ne peut pas : cam est alors inchangee.
+bool lens_gpu_alone(const LensPlan& plan, const float* scene, std::vector<float>& cam, int w, int h) {
+    if (!gpu::available()) return false;
+    const size_t bytes = (size_t)w * h * 3 * sizeof(float);
+    std::vector<float> res(cam.size());
+    {
+        gpu::Session S;
+        gpu::DevPtr d_scene = S.alloc(bytes), d_cam = S.alloc(bytes);
+        if (!S.ok() || !S.upload(d_scene, scene, bytes) || !S.upload(d_cam, cam.data(), bytes)) return false;
+        if (!lens_gpu(S, plan, d_scene, d_cam, w, h) || !S.download(res.data(), d_cam, bytes) || !S.sync() || !S.ok()) return false;
+    }
+    cam.swap(res);
+    return true;
+}
+
 bool bayer_gpu(const Ctx& C, const Settings& s, int64_t frame, const float* rgb_in, int w, int h, int x0, int y0,
                bool spectral, const double* a2c, const double* wbp, const double* c2a, const LensPlan* lens,
                std::vector<float>& result) {
@@ -942,7 +958,6 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
     // 1. Scene -> RVB de la camera (matrice, ou table spectrale de spectral.Spectral.scene_to_cam),
     //    puis decalage des capteurs (3 CCD) et filtre passe-bas (pipeline._to_camera).
     const int G = P.lut_size;
-    if (s.use_gpu && s.lens.loca && log_enabled()) log("  objectif : processeur");
     auto to_camera = [&](const float* rgb_in) {
     std::vector<float> rebuilt;
     if (s.lens.loca && s.lens.hl_rebuild_ev > 0) {
@@ -980,7 +995,11 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
             for (int c = 0; c < 3; ++c) cam[i * 3 + c] = (float)o[c];
         }
     // Franges colorees de l'objectif, avant tout le reste (lens.py).
-    if (s.lens.loca) lens_apply(lens, rgb_in, cam, w, h);
+    if (s.lens.loca) {
+        const bool on_gpu = s.use_gpu && lens_gpu_alone(lens, rgb_in, cam, w, h);
+        if (!on_gpu) lens_apply(lens, rgb_in, cam, w, h);
+        if (s.use_gpu && log_enabled()) log("  objectif : %s", on_gpu ? "carte graphique" : "processeur");
+    }
     // 1b. Trois capteurs : rouge et bleu decales (alignement du prisme).
     if (P.kind == KIND_3CHIP) {
         subpixel_shift(cam, w, h, 3, 0, s.registration_r_dx, s.registration_r_dy);

@@ -847,7 +847,7 @@ En mode vidéo, la tolérance du test est de 5·10⁻⁵ au lieu de 1·10⁻⁵ 
 
 ### Franges violettes, phase 3 (2026-12-17) : carte graphique
 - **Quatre noyaux** dans `native/gpu/kernels.cu` : part de lumière de chaque groupe de bandes, somme cumulée des lignes, tache, fin. Branchés dans `bayer_gpu`, avant le filtre passe-bas et le capteur. Même algorithme et même ordre d'addition que le processeur, en double précision.
-- **Quand :** appareils photo, hors mode vidéo. Pour les 3 CCD, le caméscope et le mode vidéo, la caméra reste calculée par le processeur (journal : « objectif : processeur »).
+- **Quand :** appareils photo, hors mode vidéo. Pour les autres, voir « flou sur la carte pour toutes les caméras » plus bas.
 - **Très gros flous :** calculés par tranches de lignes, car Windows arrête un calcul de plus de 2 s sur la carte.
 - **Blancs 8/16 bits reconstruits :** cette étape légère reste sur le processeur, avant l'envoi.
 
@@ -897,6 +897,21 @@ Dans After Effects, en 2000 × 2500 avec l'objectif, une image prenait environ 0
 Le cas extrême (défocus de 5 mm et aberration sphérique, en HD) passe de 20 s à 7 s.
 
 **Contrôle :** l'écart avec le processeur n'est plus nul mais reste de 6,4e-8 au plus (`compare_gpu.py`, 57 sur 57, limite 1e-6). `check_effect.py` : 14 sur 14. Essayé sur une seule carte, et pas encore dans After Effects.
+
+### Franges violettes, flou sur la carte pour toutes les caméras (2026-12-17)
+
+Pour les 3 CCD, le caméscope et la lecture vidéo, la caméra reste calculée par le processeur, mais le flou de l'objectif passe maintenant par la carte (`lens_gpu_alone` : envoi, mêmes noyaux, retour). Si la carte refuse, le processeur prend le relais. Journal : « objectif : carte graphique » ou « objectif : processeur ».
+
+| 2000 × 2500, 50 mm f/1,4, défocus 0,3 mm (hors AE) | Avant | Après | Objectif coupé |
+|---|---|---|---|
+| 3 CCD | 9,8 s | 2,0 s | 1,6 s |
+| Caméscope | 11,1 s | 1,3 s | 0,8 s |
+| a7S II, vidéo (mode 1) | 2,4 s | 0,76 s | 0,64 s |
+| 5D Mark IV, vidéo (mode 1) | 2,5 s | 0,74 s | 0,61 s |
+
+**Contrôle :** `compare_gpu.py` 69 sur 69 (12 ajoutés), écart de 6,9e-8 au plus sur ces modes. `check_effect.py` 15 sur 15. Pas encore essayé dans After Effects.
+
+**Écart antérieur constaté :** sur la seconde trame du caméscope, l'estimation du mouvement donne jusqu'à 0,003 d'écart entre carte et processeur. Il existe déjà en 2.4, objectif coupé, et disparaît si le mouvement est ignoré.
 
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
