@@ -843,7 +843,7 @@ Demande de l'utilisateur : intégrer les franges violettes. Le périmètre est �
 
 En mode vidéo, la tolérance du test est de 5·10⁻⁵ au lieu de 1·10⁻⁵ : le 4K dépasse la cible. L'écart ne vient pas de l'objectif : il est le même quand l'objectif est coupé (1,0·10⁻⁵ et 1,4·10⁻⁵). Il vient des redimensionnements de ce mode, plus anciens.
 
-**Non fait : l'effet 2.5 n'est ni compilé ni essayé dans After Effects.** Le SDK d'Adobe n'est plus sur le PC. Il reste à le compiler, puis à ouvrir un projet 2.4. `plugin/` contient toujours la version 2.4.
+**Pas encore compilé à cette étape** (SDK d'Adobe absent du PC) : voir « compilation de l'effet 2.5 » plus bas. `plugin/` contient toujours la version 2.4.
 
 ### Franges violettes, phase 3 (2026-12-17) : carte graphique
 - **Quatre noyaux** dans `native/gpu/kernels.cu` : part de lumière de chaque groupe de bandes, somme cumulée des lignes, tache, fin. Branchés dans `bayer_gpu`, avant le filtre passe-bas et le capteur. Même algorithme et même ordre d'addition que le processeur, en double précision.
@@ -864,7 +864,21 @@ En mode vidéo, la tolérance du test est de 5·10⁻⁵ au lieu de 1·10⁻⁵ 
 
 **Limites.** Avec l'aberration sphérique, l'intérieur de la tache n'a plus un poids égal : la somme cumulée ne sert plus. Un cas extrême (défocus de 5 mm et aberration sphérique, en HD) prend 20 s sur la carte ; à 0,3 mm, 0,14 s. Essayé sur une seule carte.
 
-**Toujours non fait :** compiler l'effet 2.5 et l'essayer dans After Effects (SDK à retélécharger).
+### Franges violettes, compilation de l'effet 2.5 (2026-12-17)
+
+Le SDK After Effects 25.6 est revenu : `CameraSim.aex` (2.5) et `CameraSimAnalog.aex` sont compilés, sans erreur.
+
+Nouvel outil `native/ae/check_effect.cpp` : un hôte minimal qui charge un `.aex` et l'appelle comme After Effects (réglages, zone demandée, rendu, réglages grisés). `tests/check_effect.py` compare ainsi la 2.4 installée et la 2.5, sur une image de 320 × 180 :
+
+| Contrôle (14 sur 14) | Résultat |
+|---|---|
+| Réglages | les 110 de la 2.4 sont inchangés, 210 à 230 ajoutés |
+| Images 2.4 et 2.5, objectif coupé | identiques au bit près sur 115 réglages (58 changent cette image), en 8, 16 et 32 bits par défaut |
+| Zone demandée (erreur 25::237) | jamais dépassée, même image recadrée |
+| Objectif | 9 types, carte = processeur ; 7 caméras en 8, 16 et 32 bits |
+| Signal analogique | réglages et images identiques |
+
+**Limite :** cet hôte n'est pas After Effects. Il reste à ouvrir un vrai projet 2.4 et à essayer l'objectif dans After Effects. `plugin/` garde la 2.4 jusque-là.
 
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
