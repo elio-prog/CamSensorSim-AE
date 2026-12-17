@@ -70,6 +70,10 @@ for prof in (0, 1, 2, 4):
     for spec in (0, 1):
         for dem in (0, 1, 2):
             compare("profil %d, spectral %d, dematricage %d" % (prof, spec, dem), profile=prof, spectral=spec, demosaic=dem, **DET)
+for dh, dv in ((1, 1), (0.3, 1.7), (2.6, 0), (0, 4)):
+    for old in (0, 1):
+        compare("filtre passe-bas %s, %g x %g px" % ("ancien" if old else "corrige", dh, dv), profile=0, olpf_h_px=dh, olpf_v_px=dv,
+                olpf_fourier=old, quantize=0, **DET)
 compare("decalage dans la grille (x0, y0 impairs)", profile=0, x0=3, y0=5, **DET)
 
 # 2. Avec tout le bruit : meme tirage.

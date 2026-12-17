@@ -7,7 +7,7 @@ import numpy as np
 from . import analog, camdsp, lens, resolution, video
 from .auto import Automatics
 from .color import CameraColor
-from .filters import optical_low_pass, subpixel_shift
+from .filters import low_pass, subpixel_shift
 from .isp import develop
 from .sensor import Sensor
 from .shutter import flicker_gain, half_frame_later, rolling_shutter
@@ -52,6 +52,7 @@ DEFAULTS = {
     # Filtre passe-bas colle sur le capteur : ecart des 4 points, en pixels
     "olpf_h_px": 1.0,            # 1 = annule le moire (valeur theorique) ; 0 = pas de filtre
     "olpf_v_px": 1.0,
+    "olpf_model": "photosites",  # "fourier" = ancien calcul (2.4), qui ondule pres des points tres lumineux
     # Camera a trois capteurs ou trois tubes : defaut d'alignement du rouge et du bleu, en pixels
     "registration_r_dx": 0.0,
     "registration_r_dy": 0.0,
@@ -310,7 +311,7 @@ class CameraSim:
                 if float(dx) or float(dy):
                     cam[..., c] = subpixel_shift(cam[..., c], float(dx), float(dy))
         if self.kind != "tube":
-            cam = optical_low_pass(cam, float(s["olpf_h_px"]), float(s["olpf_v_px"]))
+            cam = low_pass(cam, float(s["olpf_h_px"]), float(s["olpf_v_px"]), s["olpf_model"])
         return cam
 
     def raw(self, scene_ap1, frame=0, second_field=None):

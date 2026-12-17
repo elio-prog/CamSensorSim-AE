@@ -79,6 +79,8 @@ GROUPS = [
           "hint": "auto = celle de l'appareil ; skip3 = 1 ligne sur 3 (Canon) ; bin3x3 = 5D Mark III ; full = tout lire"}),
         ("olpf_h_px", "Filtre passe-bas horizontal (px)", SOLID, {"mut": [0, 2], "hint": "0 = pas de filtre (moire), 1 = normal"}),
         ("olpf_v_px", "Filtre passe-bas vertical (px)", SOLID, {"mut": [0, 2]}),
+        ("olpf_model", "Calcul du filtre passe-bas", SOLID,
+         {"choices": ["photosites", "fourier"], "hint": "photosites = corrige ; fourier = ancien (2.4), ondule pres des points tres lumineux"}),
         ("shot_noise", "Bruit de photons", SOLID, {}),
         ("read_noise_model", "Bruit de lecture", SOLID, {"choices": ["tukey", "gauss", "off"]}),
         ("read_noise_gain", "Bruit de lecture x", SOLID, {"mut": [0.5, 8]}),

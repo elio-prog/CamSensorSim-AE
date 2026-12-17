@@ -76,11 +76,17 @@ for i, prof in enumerate(PROFILES):
 check("sans bruit, au pixel pres", worst < 2e-4, "%d cas (5 appareils x 2 couleurs x 3 dematricages) : ecart maximal %.1e" % (cases, worst))
 
 # 2. Filtre passe-bas optique : filtre a coefficients (C++) contre transformee de Fourier (Python).
-a = python(img, 1, "sonya7s2", **dict(DET_PY, olpf_h_px=1.0, olpf_v_px=1.0))
-b, _ = native(img, 1, profile=0, **dict(DET_C, olpf_h_px=1.0, olpf_v_px=1.0))
+worst = 0.0
+for dh, dv in ((1.0, 1.0), (0.3, 1.7), (2.6, 0.0), (0.0, 4.0)):
+    a = python(img, 1, "sonya7s2", **dict(DET_PY, olpf_h_px=dh, olpf_v_px=dv))
+    b, _ = native(img, 1, profile=0, **dict(DET_C, olpf_h_px=dh, olpf_v_px=dv))
+    worst = max(worst, float(np.abs(a - b).max() / np.abs(a).max()))
+check("filtre passe-bas corrige", worst < 1e-5, "4 ecarts, bords compris : ecart maximal %.1e" % worst)
+a = python(img, 1, "sonya7s2", **dict(DET_PY, olpf_h_px=1.0, olpf_v_px=1.0, olpf_model="fourier"))
+b, _ = native(img, 1, profile=0, **dict(DET_C, olpf_h_px=1.0, olpf_v_px=1.0, olpf_fourier=1))
 inner = (slice(6, -6), slice(6, -6))
 e = float(np.abs(a[inner] - b[inner]).max() / np.abs(a).max())
-check("filtre passe-bas", e < 5e-3, "ecart maximal %.1e (loin des bords)" % e)
+check("filtre passe-bas ancien", e < 5e-3, "ecart maximal %.1e (loin des bords)" % e)
 
 # 3. Avec tout le bruit : memes niveaux et meme bruit, a plusieurs lumieres et sensibilites.
 ok, lines = True, []

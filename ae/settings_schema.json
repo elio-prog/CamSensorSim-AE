@@ -838,6 +838,24 @@
      "integer": false
     },
     {
+     "key": "olpf_model",
+     "label": "Calcul du filtre passe-bas",
+     "type": "choice",
+     "default": "photosites",
+     "kinds": [
+      "cmos",
+      "ccd",
+      "cmyg"
+     ],
+     "choices": [
+      "photosites",
+      "fourier"
+     ],
+     "mut": null,
+     "hint": "photosites = corrige ; fourier = ancien (2.4), ondule pres des points tres lumineux",
+     "integer": false
+    },
+    {
      "key": "shot_noise",
      "label": "Bruit de photons",
      "type": "bool",

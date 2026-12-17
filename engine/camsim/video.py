@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 
 from . import resolution
-from .filters import optical_low_pass
+from .filters import low_pass
 
 # Methodes de lecture : (regroupement vertical, regroupement horizontal, saut vertical)
 READOUTS = {
@@ -103,12 +103,12 @@ def video_frame(sim, rgb, frame):
     # 2. Lumiere recueillie par chaque photosite, en deux temps pour ne pas fabriquer toute la grille :
     #    lignes d'abord (filtre passe-bas vertical a l'echelle des photosites), puis seules les lignes lues.
     cam = cv2.resize(np.ascontiguousarray(cam), (w, hs), interpolation=cv2.INTER_AREA)
-    cam = optical_low_pass(cam, 0.0, float(s["olpf_v_px"]))
+    cam = low_pass(cam, 0.0, float(s["olpf_v_px"]), s["olpf_model"])
     if skip > 1:
         cam = cam[::skip]                       # lignes 0, 3, 6... : la parite alterne, la mosaique reste juste
     cam = cv2.resize(np.ascontiguousarray(cam), (ws, cam.shape[0]),
                      interpolation=cv2.INTER_AREA if ws < w else cv2.INTER_LINEAR)
-    cam = optical_low_pass(cam, float(s["olpf_h_px"]), 0.0)
+    cam = low_pass(cam, float(s["olpf_h_px"]), 0.0, s["olpf_model"])
     # 3. Capteur avec regroupement, puis traitement de la camera sur la mosaique reduite.
     dn = sim.sensor.expose(cam, frame, binning=(bv, bh))
     from .isp import develop

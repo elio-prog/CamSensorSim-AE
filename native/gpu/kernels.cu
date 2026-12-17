@@ -213,6 +213,34 @@ extern "C" __global__ void k_filter_axis(const float* in, float* out, int w, int
     out[i] = (float)fmax(acc, 0.0);
 }
 
+// Filtre corrige : deux copies de la lumiere, sans ondulation (olpf_split).
+__device__ __forceinline__ double olpf_slope(double l, double c, double r) {
+    const double p = c - l, q = r - c;
+    if (!(p * q > 0.0)) return 0.0;
+    return copysign(fmin(fabs(0.5 * (p + q)), 2.0 * fmin(fabs(p), fabs(q))), p);
+}
+
+extern "C" __global__ void k_olpf_split(const float* in, float* out, int w, int h, int ch, double d, int horizontal) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= w * h * ch) return;
+    const int c = i % ch, px = i / ch, x = px % w, y = px / w;
+    const double a = 0.5 * d;
+    const int m = (int)floor(a), n = horizontal ? w : h, pos = horizontal ? x : y;
+    const double f = a - m, near_ = 0.5 * f, far_ = 0.5 * (1.0 - f);
+    const float* base = horizontal ? in + (long long)y * w * ch + c : in + (long long)x * ch + c;
+    const long long stride = horizontal ? ch : (long long)w * ch;
+    const int at[4] = {-m, -m - 1, m, m + 1};
+    double u[4], s[4];
+    for (int j = 0; j < 4; ++j) {
+        const double v0 = base[reflect(pos + at[j] - 1, n) * stride], v1 = base[reflect(pos + at[j], n) * stride];
+        u[j] = v1;
+        s[j] = olpf_slope(v0, v1, base[reflect(pos + at[j] + 1, n) * stride]);
+    }
+    const double plus = (1.0 - f) * (u[0] - s[0] * near_) + f * (u[1] + s[1] * far_);
+    const double minus = (1.0 - f) * (u[2] + s[2] * near_) + f * (u[3] - s[3] * far_);
+    out[i] = (float)fmax(0.5 * (plus + minus), 0.0);
+}
+
 // ------------------------------------------------------------------ 3. capteur, premiere partie (avant adressage)
 // Non-uniformite, ombrage, courant d'obscurite, photons, saturation, gain (de colonne), noir, biais par voie.
 extern "C" __global__ void k_expose_a(const float* cam, double* dn, const double* col_gain, GpuBayerParams P) {

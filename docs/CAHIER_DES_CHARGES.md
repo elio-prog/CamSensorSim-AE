@@ -243,7 +243,7 @@ $env:PYTHONPATH="engine"; .\.venv\Scripts\python.exe -m camsim.run --in "DOSSIER
 
 | Défaut | Fichier | Réglages | Base physique |
 |---|---|---|---|
-| Filtre passe-bas du capteur | `engine/camsim/filters.py` | `olpf_h_px`, `olpf_v_px` (0 = sans filtre, 1 = annule le moiré) | Lames biréfringentes qui dédoublent chaque point en quatre ; réponse `cos(π·d·f)` appliquée dans le domaine de Fourier |
+| Filtre passe-bas du capteur | `engine/camsim/filters.py` | `olpf_h_px`, `olpf_v_px` (0 = sans filtre, 1 = annule le moiré) | Lames biréfringentes qui dédoublent chaque point en quatre ; réponse `cos(π·d·f)`. `olpf_model` : calcul corrigé par photosites, ou ancien par Fourier |
 | Obturateur déroulant | `engine/camsim/shutter.py` | `readout_time_s` (0 = obturateur global), `fps`, `shutter_direction` | Chaque ligne est lue à un instant différent ; la scène entre deux images est reconstruite en suivant le mouvement apparent, estimé par OpenCV (algorithme DIS) ou fourni |
 | Scintillement de l'éclairage | `engine/camsim/shutter.py` | `flicker_hz`, `flicker_depth`, `flicker_phase`, avec `exposure_time_s` | Gain exact par ligne : `1 + m·sinc(f·T)·cos(2πf(t + T/2))` |
 
@@ -823,7 +823,7 @@ Demande de l'utilisateur : intégrer les franges violettes. Le périmètre est �
 
 **Limites.** Pas de courbe Δz(λ) mesurée publiée pour un objectif précis ; les préréglages marqués (+) dans le code sont des extrapolations. Lentille mince, même tache dans tout le champ, ni coma ni sphérochromatisme complet. Une tache plus petite que le pixel (rayon < 0,5 px) ne floute rien. Franges coupées au bord du calque. Reconstruction des blancs 8/16 bits : approximation, pas de la physique.
 
-**Défaut antérieur constaté, non corrigé :** le filtre passe-bas optique (`filters.optical_low_pass`, actif par défaut à 1 px) est calculé par Fourier. Près d'un bord très contrasté, il ondule : pour un bord de 80 à 0, environ 1 % de la lumière à 2 px, en alternance sur plus de 15 px. Un vrai filtre à quatre points n'ondule pas. Le corriger changerait le rendu des projets existants : décision à prendre par l'utilisateur.
+**Défaut antérieur constaté, non corrigé :** le filtre passe-bas optique (`filters.optical_low_pass`, actif par défaut à 1 px) est calculé par Fourier. Près d'un bord très contrasté, il ondule : pour un bord de 80 à 0, environ 1 % de la lumière à 2 px, en alternance sur plus de 15 px. Un vrai filtre à quatre points n'ondule pas. **Corrigé depuis**, avec un choix « Corrigé / Ancien » : voir « Filtre passe-bas corrigé ».
 
 ### Franges violettes, phase 2 (2026-12-17) : cœur natif et effet 2.5
 - **Cœur C++** (`native/core/lens.cpp`) : mêmes bandes, mêmes groupes, même noyau, mêmes bords que Python. Branché dans `to_camera` de `process_impl`, donc avant le décalage 3 CCD, le filtre passe-bas et le capteur.
@@ -912,6 +912,22 @@ Pour les 3 CCD, le caméscope et la lecture vidéo, la caméra reste calculée p
 **Contrôle :** `compare_gpu.py` 69 sur 69 (12 ajoutés), écart de 6,9e-8 au plus sur ces modes. `check_effect.py` 15 sur 15. Pas encore essayé dans After Effects.
 
 **Écart antérieur constaté :** sur la seconde trame du caméscope, l'estimation du mouvement donne jusqu'à 0,003 d'écart entre carte et processeur. Il existe déjà en 2.4, objectif coupé, et disparaît si le mouvement est ignoré.
+
+### Filtre passe-bas corrigé (2026-12-17)
+
+**Défaut :** l'ancien calcul par Fourier impose la réponse `cos(π·d·f)` jusqu'à Nyquist. Près d'un point très lumineux il ondule (phénomène de Gibbs) : traînées colorées en croix sur plus de 15 px. Pour un pixel à 1000 sur un fond à 0,1, l'ancien calcul donne jusqu'à 11,6 à plus de 2 px du point.
+
+**Nouveau calcul** (`filters.four_point_filter`, `olpf_split`, `k_olpf_split`) : la lumière est déplacée de +d/2 et −d/2 sur chaque axe, puis recueillie de nouveau par les photosites. Dans un photosite, elle varie en ligne droite, avec une pente limitée par les voisins (reconstruction conservative et monotone, van Leer 1977). La lumière reste positive, sa somme est gardée, et le moiré à Nyquist est toujours annulé pour d = 1.
+
+**Hypothèse et limite :** la répartition de la lumière dans le photosite n'est pas connue. Le contraste des détails moyens est un peu plus bas que la théorie (pour d = 1, 0,61 à 0,625 au lieu de 0,707 à 0,25 cycle par pixel ; 0,906 au lieu de 0,924 à 0,125). L'image est donc légèrement plus douce qu'avec l'ancien calcul.
+
+**Décision de l'utilisateur : choix « Corrigé / Ancien (2.4) ».** Réglage `olpf_model`, numéro AE 231. Un effet neuf prend « Corrigé ». Un projet enregistré sans ce réglage prend « Ancien » (`PF_ParamFlag_USE_VALUE_FOR_OLD_PROJECTS`) et garde son rendu ; cela vaut aussi pour les projets faits avec les premières 2.5 locales.
+
+**Contrôle :** Python ↔ C++ 1,3e-7 au plus, bords compris ; carte = processeur, écart nul ; projet 2.4 simulé par l'hôte minimal : images identiques au bit près sur 115 réglages. `test_defects.py` 21 sur 21, `compare_native.py` 6 sur 6, `compare_gpu.py` 77 sur 77, `check_effect.py` 17 sur 17, `check_ae_params.py` 11 sur 11. Même vitesse qu'avant. L'ouverture d'un vrai projet 2.4 dans After Effects reste à essayer.
+
+**Un contrôle assoupli :** dans `check_effect.py`, objectif actif et bruit complet, un photosite peut basculer d'un niveau du convertisseur entre carte et processeur (13 pixels, 1,1e-4). Deux photosites au plus sont admis.
+
+**Non traité :** le décalage des capteurs 3 CCD (`subpixel_shift`, 0 par défaut) utilise aussi Fourier et peut onduler de la même façon.
 
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.

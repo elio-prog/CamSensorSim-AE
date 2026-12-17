@@ -47,6 +47,7 @@ struct Settings {
     double dark_current = -1.0;    // e-/s a 20 C ; < 0 : profil
     double olpf_h_px = 1.0;
     double olpf_v_px = 1.0;
+    bool olpf_fourier = false;     // true : ancien calcul (2.4), qui ondule pres des points tres lumineux
     bool clip_full_well = true;
     bool quantize = true;
     int adc_bits = 0;              // 0 : profondeur du profil

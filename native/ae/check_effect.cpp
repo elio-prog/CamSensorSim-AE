@@ -2,7 +2,10 @@
 // rendu, reglages grises), sans After Effects. Ne remplace pas l'essai dans After Effects.
 //
 //   check_effect <effet.aex> params
-//   check_effect <effet.aex> render <sortie.raw> <bits 8|16|32> <gauche> <haut> <droite> <bas> [numero=valeur ...]
+//   check_effect <effet.aex> render <sortie.raw> <bits 8|16|32> <gauche> <haut> <droite> <bas> [ancien] [numero=valeur ...]
+//
+// "ancien" : projet enregistre avant l'arrivee des reglages marques USE_VALUE_FOR_OLD_PROJECTS (ils prennent
+// "value" au lieu de "dephault").
 //
 // Les reglages sont donnes par numero enregistre, comme dans un projet. Le calque fait W x H.
 #include "AEConfig.h"
@@ -138,6 +141,11 @@ int main(int argc, char** argv) {
     if (PF_Err e = entry(PF_Cmd_PARAMS_SETUP, &in, &out, nullptr, nullptr, nullptr)) return std::printf("erreur reglages %d\n", (int)e), 1;
     if (out.num_params != (A_long)g_params.size()) return std::printf("nombre de reglages faux\n"), 1;
 
+    const bool ancien = argc > 9 && !std::strcmp(argv[9], "ancien");
+    if (!ancien)
+        for (auto& p : g_params)
+            if (p.def.param_type == PF_Param_POPUP && (p.def.flags & PF_ParamFlag_USE_VALUE_FOR_OLD_PROJECTS)) p.def.u.pd.value = p.def.u.pd.dephault;
+
     if (!std::strcmp(argv[2], "params")) {
         std::printf("version\t%u\t%u\t%u\n", version, f1, f2);
         std::vector<PF_ParamDef*> ptr;
@@ -154,7 +162,7 @@ int main(int argc, char** argv) {
     if (argc < 9) return 2;
     g_bits = std::atoi(argv[4]);
     const PF_LRect ask = {std::atoi(argv[5]), std::atoi(argv[6]), std::atoi(argv[7]), std::atoi(argv[8])};
-    for (int k = 9; k < argc; ++k) {
+    for (int k = ancien ? 10 : 9; k < argc; ++k) {
         const int id = std::atoi(argv[k]);
         const char* eq = std::strchr(argv[k], '=');
         bool found = false;

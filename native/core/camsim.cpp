@@ -150,6 +150,58 @@ void filter_axis(std::vector<float>& img, int w, int h, int ch, const std::vecto
     img.swap(out);
 }
 
+// Filtre corrige (filters.four_point_filter) : deux copies de la lumiere a +d/2 et -d/2, pente limitee par les
+// voisins dans chaque photosite. Positif, sans ondulation. Meme ordre des calculs que Python et k_olpf_split.
+void olpf_split(std::vector<float>& img, int w, int h, int ch, double d, bool horizontal) {
+    const double a = 0.5 * d;
+    const int m = (int)std::floor(a), n = horizontal ? w : h;
+    const double f = a - m, near_ = 0.5 * f, far_ = 0.5 * (1.0 - f);
+    const size_t rowlen = (size_t)w * ch;
+    std::vector<float> out(img.size());
+    const auto slope = [](double l, double c, double r) {
+        const double p = c - l, q = r - c;
+        if (!(p * q > 0)) return 0.0;
+        return std::copysign(std::min(std::abs(0.5 * (p + q)), 2.0 * std::min(std::abs(p), std::abs(q))), p);
+    };
+#pragma omp parallel for
+    for (int y = 0; y < h; ++y) {
+        float* dst = &out[(size_t)y * rowlen];
+        const float* rows[4][3];                   // lignes lues (sens vertical) : 4 photosites et leurs voisins
+        const int at[4] = {-m, -m - 1, m, m + 1};
+        if (!horizontal)
+            for (int j = 0; j < 4; ++j)
+                for (int t = 0; t < 3; ++t) rows[j][t] = &img[(size_t)reflect(y + at[j] + t - 1, n) * rowlen];
+        const float* row = &img[(size_t)y * rowlen];
+        for (int x = 0; x < w; ++x) {
+            size_t ix[4][3];
+            if (horizontal)
+                for (int j = 0; j < 4; ++j)
+                    for (int t = 0; t < 3; ++t) ix[j][t] = (size_t)reflect(x + at[j] + t - 1, n) * ch;
+            for (int c = 0; c < ch; ++c) {
+                double u[4], s[4];
+                for (int j = 0; j < 4; ++j) {
+                    double v[3];
+                    for (int t = 0; t < 3; ++t) v[t] = horizontal ? row[ix[j][t] + c] : rows[j][t][(size_t)x * ch + c];
+                    u[j] = v[1];
+                    s[j] = slope(v[0], v[1], v[2]);
+                }
+                const double plus = (1.0 - f) * (u[0] - s[0] * near_) + f * (u[1] + s[1] * far_);
+                const double minus = (1.0 - f) * (u[2] + s[2] * near_) + f * (u[3] - s[3] * far_);
+                dst[(size_t)x * ch + c] = (float)std::max(0.5 * (plus + minus), 0.0);
+            }
+        }
+    }
+    img.swap(out);
+}
+
+// Filtre passe-bas sur un axe, selon le reglage olpf_model.
+void olpf_axis(std::vector<float>& img, int w, int h, int ch, const Settings& s, bool horizontal) {
+    const double d = horizontal ? s.olpf_h_px : s.olpf_v_px;
+    if (d <= 0) return;
+    if (s.olpf_fourier) filter_axis(img, w, h, ch, olpf_kernel(d), horizontal);
+    else olpf_split(img, w, h, ch, d, horizontal);
+}
+
 // Decalage sous-pixel d'un plan par la phase de Fourier, bords en miroir sur 16 pixels (filters.subpixel_shift).
 void subpixel_shift(std::vector<float>& img, int w, int h, int ch, int c, double dx, double dy) {
     if (dx == 0 && dy == 0) return;
@@ -843,10 +895,17 @@ bool bayer_gpu(const Ctx& C, const Settings& s, int64_t frame, const float* rgb_
     for (int pass = 0; pass < 2; ++pass) {
         const double d = pass == 0 ? s.olpf_h_px : s.olpf_v_px;
         if (d <= 0) continue;
+        horiz = pass == 0 ? 1 : 0;
+        if (!s.olpf_fourier) {
+            double dd = d;
+            void* a[] = {&d_cam, &d_tmp, &w, &h, &ch, &dd, &horiz};
+            S.launch("k_olpf_split", N * 3, a);
+            std::swap(d_cam, d_tmp);
+            continue;
+        }
         const std::vector<double> k = olpf_kernel(d);
         int R = (int)k.size() / 2;
         gpu::DevPtr d_k = up(k.data(), k.size() * sizeof(double));
-        horiz = pass == 0 ? 1 : 0;
         void* a[] = {&d_cam, &d_tmp, &w, &h, &ch, &d_k, &R, &horiz};
         S.launch("k_filter_axis", N * 3, a);
         std::swap(d_cam, d_tmp);
@@ -1007,8 +1066,8 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
     }
     if (!video) {
         // 2. Filtre passe-bas optique, a l'echelle des photosites.
-        if (s.olpf_h_px > 0) filter_axis(cam, w, h, 3, olpf_kernel(s.olpf_h_px), true);
-        if (s.olpf_v_px > 0) filter_axis(cam, w, h, 3, olpf_kernel(s.olpf_v_px), false);
+        olpf_axis(cam, w, h, 3, s, true);
+        olpf_axis(cam, w, h, 3, s, false);
     }
     return cam;
     };
@@ -1031,7 +1090,7 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
         std::vector<double> c64(cam.begin(), cam.end());
         c64 = resize_cv_area(c64, w, h, 3, w, hs);
         std::vector<float> cv(c64.begin(), c64.end());
-        if (s.olpf_v_px > 0) filter_axis(cv, w, hs, 3, olpf_kernel(s.olpf_v_px), false);
+        olpf_axis(cv, w, hs, 3, s, false);
         int rows = hs;
         if (video->skip > 1) {
             rows = (hs + video->skip - 1) / video->skip;
@@ -1047,7 +1106,7 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
         w = ws;
         h = rows;
         N = (size_t)w * h;
-        if (s.olpf_h_px > 0) filter_axis(cam, w, h, 3, olpf_kernel(s.olpf_h_px), true);
+        olpf_axis(cam, w, h, 3, s, true);
         bin_v = video->bin_v;
         bin_h = video->bin_h;
         x0 = y0 = 0;

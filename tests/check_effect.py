@@ -33,10 +33,10 @@ def params(aex):
     return lines[0].split("\t")[1:], {int(x.split("\t")[0]): x.split("\t")[1:] for x in lines[1:]}
 
 
-def render(aex, sets=None, bits=32, rect=(0, 0, 320, 180)):
+def render(aex, sets=None, bits=32, rect=(0, 0, 320, 180), old=False):
     TMP.unlink(missing_ok=True)
     args = ["%d=%g" % kv for kv in (sets or {}).items()]
-    r = subprocess.run([HOST, aex, "render", TMP, str(bits), *map(str, rect), *args], capture_output=True)
+    r = subprocess.run([HOST, aex, "render", TMP, str(bits), *map(str, rect), *(["ancien"] if old else []), *args], capture_output=True)
     if r.returncode:
         raise RuntimeError("%s %s : %s" % (Path(aex).name, args, r.stdout.decode("cp1252", "replace").strip()))
     return np.fromfile(TMP, TYPES[bits]).reshape(rect[3] - rect[1], rect[2] - rect[0], 4)
@@ -47,7 +47,7 @@ v_new, p_new = params(NEW)
 check("numero de version", v_old[0] == "1179649" and v_new[0] == "1212417", "%s -> %s" % (v_old[0], v_new[0]))
 check("options de l'effet", v_old[1:] == v_new[1:], "identiques")
 check("reglages de la 2.4", all(p_new.get(k) == v for k, v in p_old.items()), "%d inchanges" % len(p_old))
-check("reglages ajoutes", set(p_new) - set(p_old) == set(range(210, 231)), "210 a 230")
+check("reglages ajoutes", set(p_new) - set(p_old) == set(range(210, 232)), "210 a 231")
 
 # Chaque reglage pousse a une autre valeur : la 2.5 rend-elle la meme image que la 2.4 ?
 cases = []
@@ -65,15 +65,21 @@ ref = render(OLD)
 for s in cases:
     try:
         a = render(OLD, s)
-        b = render(NEW, s)
+        b = render(NEW, s, old=True)
     except RuntimeError as e:
         errors.append(str(e))
         continue
     changed += not np.array_equal(a, ref)
     if not np.array_equal(a, b, equal_nan=True):
         bad.append((s, float(np.nanmax(np.abs(a - b)))))
-check("images 2.4 = 2.5, objectif coupe", not bad and not errors, "%d reglages essayes, %d changent l'image %s %s" % (len(cases), changed, bad[:5], errors[:3]))
-check("images 2.4 = 2.5 en 8 et 16 bits", all(np.array_equal(render(OLD, bits=b), render(NEW, bits=b)) for b in (8, 16)), "identiques")
+check("projet 2.4 ouvert en 2.5 : memes images", not bad and not errors, "%d reglages essayes, %d changent l'image %s %s" % (len(cases), changed, bad[:5], errors[:3]))
+check("projet 2.4 ouvert en 2.5, 8 et 16 bits", all(np.array_equal(render(OLD, bits=b), render(NEW, bits=b, old=True)) for b in (8, 16)), "identiques")
+
+new = render(NEW)
+check("effet neuf : filtre corrige", not np.array_equal(new, ref) and np.array_equal(new, render(NEW, {231: 1}, old=True))
+      and np.array_equal(ref, render(NEW, {231: 2})), "menu 231 : 1 = corrige, 2 = ancien")
+gap = max(float(np.abs(render(NEW, {**c, 203: 2, 209: 1}) - render(NEW, {**c, 203: 2, 209: 2})).max()) for c in ({1: 1}, {1: 2}, {1: 1, 28: 2.6, 29: 0.4}))
+check("filtre corrige, carte = processeur", gap <= 1e-6, "ecart max %.2g" % gap)
 
 # A 320 px de large, la frange au plan de nettete est plus petite que le pixel : defocus de 300 um.
 ON = {211: 1, 220: 300}
@@ -87,8 +93,13 @@ base = render(NEW)
 lens = render(NEW, ON)
 check("case decochee", np.array_equal(base, render(NEW, {220: 300})), "le defocus seul ne fait rien")
 check("objectif actif", np.isfinite(lens).all() and not np.array_equal(base, lens), "ecart max %.3g" % np.abs(lens - base).max())
-gap = max(float(np.abs(render(NEW, {**ON, 212: k, 220: 300, 209: 1}) - render(NEW, {**ON, 212: k, 220: 300, 209: 2})).max()) for k in range(1, 10))
-check("objectif, carte = processeur", gap <= 1e-6, "9 objectifs, ecart max %.2g" % gap)
+# Bruit et convertisseur actifs : un ecart de 1e-8 pose pile sur un seuil fait basculer un photosite d'un niveau,
+# soit 13 pixels apres le dematricage de Malvar. On admet deux photosites au plus par image.
+gap, flips = 0.0, 0
+for k in range(1, 10):
+    d = np.abs(render(NEW, {**ON, 212: k, 209: 1}) - render(NEW, {**ON, 212: k, 209: 2})).max(-1)
+    gap, flips = max(gap, float(d.max())), max(flips, int((d > 1e-6).sum()))
+check("objectif, carte = processeur", gap <= 3e-4 and flips <= 26, "9 objectifs, %d pixels differents au plus, ecart max %.2g" % (flips, gap))
 # Mouvement ignore (203) : son estimation differe un peu entre carte et processeur sur la seconde trame du
 # camescope (0,003 au plus, deja en 2.4, objectif coupe). On mesure ici l'objectif seul.
 gap = max(float(np.abs(render(NEW, {**ON, **c, 203: 2, 209: 1}) - render(NEW, {**ON, **c, 203: 2, 209: 2})).max())

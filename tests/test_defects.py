@@ -10,7 +10,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "engine"))
 
-from camsim.filters import optical_low_pass                                   # noqa: E402
+from camsim.filters import four_point_filter, optical_low_pass                                   # noqa: E402
 from camsim.shutter import (estimate_flow, flicker_gain, rolling_shutter,     # noqa: E402
                             row_offsets_in_frames)
 
@@ -37,6 +37,40 @@ img = np.random.default_rng(0).random((N, N, 3))
 out = optical_low_pass(img, 0.0, 1.0)
 check("filtre vertical seul", np.abs(out.mean(axis=0) - img.mean(axis=0)).max() < 0.02
       and out.std() < img.std(), "n'agit que dans le sens vertical, lumiere conservee")
+
+# 1b. Filtre corrige : deux copies de la lumiere, sans ondulation --------------
+pt = np.full((41, 41, 3), 0.1)
+pt[20, 20] = 1000.0
+out = four_point_filter(pt, 1.0, 1.0)
+want = np.full((41, 41), 0.1)
+want[19:22, 19:22] = 0.1 + 999.9 * np.outer((0.25, 0.5, 0.25), (0.25, 0.5, 0.25))
+old = optical_low_pass(pt, 1.0, 1.0)
+far = np.ones((41, 41), bool)
+far[18:23, 18:23] = False
+check("point tres lumineux", np.abs(out[..., 0] - want).max() < 1e-9,
+      "4 copies d'un pixel, rien a 3 px ; ancien calcul : jusqu'a %.1f la ou la scene vaut 0,1" % old[far].max())
+edge = np.full((8, 64, 1), 0.2)
+edge[:, 32:] = 80.0
+out = four_point_filter(edge, 1.0, 0.0)[0, :, 0]
+check("bord tres contraste", (np.diff(out) >= -1e-12).all() and out.min() >= 0.2 - 1e-12 and out.max() <= 80 + 1e-9
+      and np.allclose(out[:30], 0.2) and np.allclose(out[34:], 80), "monotone, aucun depassement")
+out = four_point_filter((1.0 + 0.5 * np.cos(np.pi * xx))[..., None], 1.0, 0.0)
+check("moire annule a Nyquist, d = 1", np.abs(out - 1).max() < 1e-12, "contraste restant %.1e" % np.abs(out - 1).max())
+img = np.random.default_rng(0).random((N, N, 3)) ** 8 * 50
+ok, worst = True, 0.0
+for d in (0.3, 1.0, 1.7, 2.0, 2.6, 4.0):
+    out = four_point_filter(img, d, d)
+    ok &= out.min() >= 0 and out.max() <= img.max()
+    inner = np.zeros((N, N, 3))
+    inner[20:-20, 20:-20] = img[20:-20, 20:-20]
+    worst = max(worst, abs(four_point_filter(inner, d, d).sum() / inner.sum() - 1))
+check("lumiere positive et conservee, d de 0,3 a 4", ok and worst < 1e-12, "somme gardee a %.0e pres" % worst)
+for f in (1 / 16, 1 / 8, 1 / 4):
+    out = four_point_filter((1.0 + 0.5 * np.cos(2 * np.pi * f * xx + 0.4))[..., None], 1.0, 0.0)[0, :, 0]
+    amp, th = 2 * abs(np.fft.rfft(out)[int(f * N)]) / N / 0.5, math.cos(math.pi * f)
+    check("contraste, f=%.4f" % f, th - 0.13 < amp < th + 1e-9, "%.3f, theorie %.3f" % (amp, th))
+out = four_point_filter(np.eye(9)[4][None, :, None], 4.0, 0.0)[0, :, 0]
+check("ecart de 4 px", np.allclose(out, [0, 0, 0.5, 0, 0, 0, 0.5, 0, 0]), "deux copies nettes a +2 et -2 px")
 
 # 2. Obturateur deroulant, mouvement connu ---------------------------------------
 # Une barre verticale qui avance de v pixels par image doit sortir penchee :

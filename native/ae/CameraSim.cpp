@@ -97,7 +97,20 @@ PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* params
                 break;
             case T_POPUP: {
                 const char* ch = (id == P_PROFILE) ? names.c_str() : p.choices;
-                PF_ADD_POPUPX(p.name, count_choices(ch), (int)p.dflt, ch, PF_ParamFlag_SUPERVISE, disk_id(id));
+                const int old = old_project_value(id);
+                if (old < 0) {
+                    PF_ADD_POPUPX(p.name, count_choices(ch), (int)p.dflt, ch, PF_ParamFlag_SUPERVISE, disk_id(id));
+                } else {                          // "value" : anciens projets ; "dephault" : effet neuf
+                    def.param_type = PF_Param_POPUP;
+                    def.flags = PF_ParamFlag_SUPERVISE | PF_ParamFlag_USE_VALUE_FOR_OLD_PROJECTS;
+                    PF_STRNNCPY(def.PF_DEF_NAME, p.name, sizeof(def.PF_DEF_NAME));
+                    def.uu.id = disk_id(id);
+                    def.u.pd.num_choices = (A_short)count_choices(ch);
+                    def.u.pd.value = old;
+                    def.u.pd.dephault = (A_short)p.dflt;
+                    def.u.pd.u.namesptr = ch;
+                    ERR(PF_ADD_PARAM(in_data, -1, &def));
+                }
                 break;
             }
         }

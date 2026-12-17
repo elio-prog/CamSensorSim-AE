@@ -31,7 +31,7 @@ enum Id {
     G_RES, P_RESOLUTION, P_UPSCALE, P_VIDEO_MODE, P_VIDEO_READOUT, G_RES_END,
     G_TIME, P_READOUT, P_DIRECTION, P_MOTION, P_MOTION_QUALITY, P_FLICK_HZ, P_FLICK_DEPTH, P_FLICK_PHASE, G_TIME_END,
     G_NOISE, P_SHOT_NOISE, P_READ_MODEL, P_READ_GAIN, P_ROW_GAIN, P_BIAS_GAIN, P_PRNU_MULT, P_DARK_MULT, P_HOT_FRAC, P_HOT_GAIN, G_NOISE_END,
-    G_SENSOR, P_OLPF_H, P_OLPF_V, P_ADC_BITS, P_FULL_WELL, P_SHADING, G_SENSOR_END,
+    G_SENSOR, P_OLPF_H, P_OLPF_V, P_OLPF_MODEL, P_ADC_BITS, P_FULL_WELL, P_SHADING, G_SENSOR_END,
     G_DEFECTS, P_COL_FPN, P_COL_GAIN, P_DEAD, P_STUCK, P_DEAD_COLS, P_DEAD_ROWS, G_DEFECTS_END,
     G_FAULTS, P_ROW_BIT, P_ROW_BIT_ONE, P_COL_BIT, P_COL_BIT_ONE, P_ROW_ERR, P_COL_ERR, P_INTERF, P_INTERF_PERIOD,
     P_BITSLIP, P_LINE_SHIFT, P_LINE_SHIFT_MAX, P_LINE_PERSIST, G_FAULTS_END,
@@ -107,6 +107,7 @@ const Param PARAMS[P_COUNT] = {
     {T_TOPIC, "Capteur"},
     {T_FLOAT, "Filtre passe-bas horizontal (px)", 0, 4, 0, 2, 1, 2},
     {T_FLOAT, "Filtre passe-bas vertical (px)", 0, 4, 0, 2, 1, 2},
+    {T_POPUP, "Calcul du filtre passe-bas", 0, 0, 0, 0, 1, 0, "Corrige|Ancien (2.4)"},
     {T_FLOAT, "Profondeur (bits, 0 = profil)", 0, 16, 0, 14, 0, 0},
     {T_CHECK, "Saturation du puits", 0, 0, 0, 0, 1},
     {T_FLOAT, "Ombrage vers les coins (-1 = profil)", -1, 1, -1, 0.6, -1, 2},
@@ -190,9 +191,11 @@ int disk_id(int index) {
     // 2.5 : groupe de l'objectif, 210 (G_LENS) a 230 (G_LENS_END), dans l'ordre de la liste.
     if (index >= G_LENS && index <= G_LENS_END) return 210 + (index - G_LENS);
     const int lens = G_LENS_END - G_LENS + 1;
+    if (index == P_OLPF_MODEL) return 231;                   // 2.5 aussi
     if (index == P_DEVICE) return 209;
     int j = index > P_DEVICE ? index - 1 : index;            // place dans la liste 2.3
     if (index > G_LENS_END) j -= lens;
+    if (index > P_OLPF_MODEL) j -= 1;
     const int t0 = G_TIME - 1 - lens;                        // G_TIME dans la liste 2.3
     if (j < t0) return j;
     if (j <= t0 + 3) return 200 + (j - t0);
@@ -200,6 +203,10 @@ int disk_id(int index) {
     if (j <= t0 + 8) return 204 + (j - (t0 + 5));
     return j - 9;
 }
+
+// Valeur donnee aux projets enregistres avant l'arrivee du reglage, quand elle differe du defaut (sinon -1) :
+// ils gardent ainsi leur rendu. After Effects : PF_ParamFlag_USE_VALUE_FOR_OLD_PROJECTS.
+int old_project_value(int index) { return index == P_OLPF_MODEL ? 2 : -1; }
 
 camsim::FrameSettings Settings(const double* v) {
     camsim::FrameSettings fs;
@@ -247,6 +254,7 @@ camsim::FrameSettings Settings(const double* v) {
     s.hot_pixel_gain = v[P_HOT_GAIN];
     s.olpf_h_px = v[P_OLPF_H];
     s.olpf_v_px = v[P_OLPF_V];
+    s.olpf_fourier = v[P_OLPF_MODEL] == 2;
     s.adc_bits = (int)v[P_ADC_BITS];
     s.clip_full_well = v[P_FULL_WELL] != 0;
     s.sensor_shading = v[P_SHADING];
@@ -333,6 +341,7 @@ void Applicable(const double* v, bool* on) {
     for (int i = P_LENS; i <= P_HL_THRESHOLD; ++i) on[i] = v[P_LOCA] != 0;
     on[P_FOCAL] = v[P_LOCA] != 0 && v[P_LENS_SCALE] != 0;
     on[P_HL_THRESHOLD] = v[P_LOCA] != 0 && v[P_HL_REBUILD] > 0;
+    on[P_OLPF_MODEL] = v[P_OLPF_H] > 0 || v[P_OLPF_V] > 0;
     on[P_UPSCALE] = v[P_RESOLUTION] == 2 || video;
     on[P_VIDEO_MODE] = has_video;
     on[P_VIDEO_READOUT] = video;

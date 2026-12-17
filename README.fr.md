@@ -34,6 +34,9 @@ On choisit parmi neuf objectifs types, ou on donne ses propres valeurs en vraies
 spectre, des courbes du capteur et de la balance des blancs. Le module prêt à l'emploi du dossier `plugin` ne
 l'a pas encore. Modèle et sources : `docs/FRANGES_VIOLETTES.md`.
 
+Autre changement, dans le code source seulement : le filtre passe-bas est corrigé et ne dessine plus de traînées
+colorées autour des points très lumineux. Les projets enregistrés avec une version précédente gardent l'ancien.
+
 ## Configuration
 
 - Windows 10 ou 11, 64 bits ; After Effects (développé et testé avec After Effects 2025).

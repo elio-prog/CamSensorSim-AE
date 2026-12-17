@@ -38,6 +38,8 @@ Two effects are installed in After Effects, under **Effect > CameraSim**:
   *In the source (2.5), not yet in the ready-to-use plugin:* purple fringing, from the axial chromatic aberration
   of the lens. Nine typical lenses, or your own values in real units. The color of the fringe comes from the
   spectrum, the sensor curves and the white balance; nothing is painted on.
+  Also in the source only: a corrected optical low-pass filter, without colored streaks around very bright points.
+  Projects saved with an earlier version keep the old one.
 - **CameraSim Analogique** – the analog signal after the camera: PAL / NTSC, composite or separate, notch or
   comb decoder, VHS / VHS LP / S-VHS / Video8 / Hi8 tape (bandwidth, FM noise, chroma noise and delay, time-base
   jitter, skew, head switching, dropouts, tracking, generation loss).

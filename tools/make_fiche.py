@@ -166,7 +166,7 @@ ZOOM = {"clip_full_well": SPOT, "ccd_antiblooming": SPOT, "ccd_smear_gain": SPOT
 
 def add(group, name, key, val, shown, prof, base, text, cond=None):
     S.append(dict(group=group, name=name, key=key, val=val, shown=shown, prof=prof, base=base, text=text, cond=cond,
-                  zoom=FRANGE if key.startswith("lens_") else ZOOM.get(key)))
+                  zoom=FRANGE if key.startswith(("lens_", "olpf_fourier")) else ZOOM.get(key)))
 
 
 G = "Camera et espace de travail"
@@ -339,6 +339,10 @@ add(G, "Filtre passe-bas horizontal (px)", "olpf_h_px", 0, "0 (coupe)", C700D, {
     "fausses couleurs et moirage sur les details fins (mire de cercles).")
 add(G, "Filtre passe-bas vertical (px)", "olpf_v_px", 2.5, "2,5", C700D, {},
     "Meme chose verticalement. Plus grand = image plus douce verticalement.")
+add(G, "Calcul du filtre passe-bas", "olpf_fourier", 1, "Ancien (2.4)", A7S, dict(shot_noise=False, read_noise_model="off"),
+    "« Corrige » : chaque point est dedouble, comme dans un vrai filtre. « Ancien » : calcul des versions 2.4 et avant, "
+    "qui dessine de fines trainees en croix autour des points tres lumineux. Un projet enregistre avec une version "
+    "precedente reste sur « Ancien » et garde son rendu.", "filtre passe-bas > 0")
 add(G, "Profondeur (bits, 0 = profil)", "adc_bits", 6, "6 bits", A7S, {},
     "Nombre de niveaux du convertisseur. Peu de bits : marches visibles dans les degrades (postérisation), surtout "
     "dans les ombres. 0 = profondeur reelle de la camera (12 a 14 bits).")
@@ -577,7 +581,7 @@ def main():
     for s in S:
         if not s["key"].startswith(only):
             continue
-        is_lens = s["key"].startswith("lens_")
+        is_lens = s["key"].startswith(("lens_", "olpf_fourier"))
         base = dict(AE_DEFAULTS, profile=s["prof"], **s["base"])
         k = json.dumps([is_lens, base], sort_keys=True)
         if k not in cache:

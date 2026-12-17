@@ -32,6 +32,9 @@ int main() {
     std::printf("\n");
     dump("defaut", v);
 #ifndef CHECK_24
+    v[P_OLPF_MODEL] = old_project_value(P_OLPF_MODEL);
+    dump("ancien", v);                // projet 2.4 : ancien filtre passe-bas
+    v[P_OLPF_MODEL] = PARAMS[P_OLPF_MODEL].dflt;
     std::printf("objectifs\t%d\n", camsim::lens_preset_count());
     v[P_DEFOCUS] = 500;
     dump("coupe", v);                 // case decochee : les autres reglages de l'objectif n'agissent pas

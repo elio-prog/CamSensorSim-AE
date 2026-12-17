@@ -76,6 +76,7 @@ int main(int argc, char** argv) {
         else if (k == "dark_current") s.dark_current = v;
         else if (k == "olpf_h_px") s.olpf_h_px = v;
         else if (k == "olpf_v_px") s.olpf_v_px = v;
+        else if (k == "olpf_fourier") s.olpf_fourier = v != 0;
         else if (k == "clip_full_well") s.clip_full_well = v != 0;
         else if (k == "quantize") s.quantize = v != 0;
         else if (k == "adc_bits") s.adc_bits = (int)v;
