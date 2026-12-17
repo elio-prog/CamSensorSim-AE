@@ -929,6 +929,13 @@ Pour les 3 CCD, le caméscope et la lecture vidéo, la caméra reste calculée p
 
 **Non traité :** le décalage des capteurs 3 CCD (`subpixel_shift`, 0 par défaut) utilise aussi Fourier et peut onduler de la même façon.
 
+### Publication de la version 2.5 (2026-12-17)
+
+À la demande de l'utilisateur, `plugin/` passe de la 2.4 à la 2.5 (franges violettes, filtre passe-bas corrigé).
+
+- **Vu dans After Effects par l'utilisateur :** sur un disque très lumineux, les fausses couleurs de l'ancien filtre disparaissent avec « Corrigé ». Il reste un liseré d'environ un pixel, dû au dématriçage.
+- **Non vérifié dans After Effects :** l'ouverture d'un vrai projet 2.4 (aucun projet disponible). Seul l'hôte minimal le contrôle. Les README le disent et conseillent de garder une copie des projets.
+
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
 - L'utilisateur a-t-il une vraie caméra à calibrer (proposition 5.1) ?

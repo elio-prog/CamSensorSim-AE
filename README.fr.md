@@ -27,15 +27,19 @@ défauts du composite, et beaucoup d'autres.
 L'installateur trouve toutes les versions d'After Effects installées et copie les deux modules dans leur dossier
 `Support Files\Plug-ins\CameraSim`. Pour les retirer : **`Uninstall.bat`**.
 
-## Franges violettes (code source seulement)
+## Nouveautés de la version 2.5
 
-Le code source (version 2.5) simule les franges violettes, dues à l'aberration chromatique axiale de l'objectif.
+**Franges violettes** (coupées par défaut). L'effet simule les franges violettes, dues à l'aberration chromatique axiale de l'objectif.
 On choisit parmi neuf objectifs types, ou on donne ses propres valeurs en vraies unités. La couleur vient du
-spectre, des courbes du capteur et de la balance des blancs. Le module prêt à l'emploi du dossier `plugin` ne
-l'a pas encore. Modèle et sources : `docs/FRANGES_VIOLETTES.md`.
+spectre, des courbes du capteur et de la balance des blancs. Modèle et sources : `docs/FRANGES_VIOLETTES.md`.
 
-Autre changement, dans le code source seulement : le filtre passe-bas est corrigé et ne dessine plus de traînées
-colorées autour des points très lumineux. Les projets enregistrés avec une version précédente gardent l'ancien.
+**Filtre passe-bas corrigé** : plus de fausses couleurs autour des points très lumineux. Les détails fins sont un
+peu plus doux.
+
+**Projets faits avec la 2.4** : ils sont prévus pour s'ouvrir et rendre comme avant, avec l'ancien filtre (réglage
+« Calcul du filtre passe-bas » sur « Ancien (2.4) »). Les tests automatiques hors d'After Effects le confirment,
+mais cela n'a pas été essayé sur un vrai projet 2.4 dans After Effects. Gardez une copie de vos projets avant la
+mise à jour.
 
 ## Configuration
 

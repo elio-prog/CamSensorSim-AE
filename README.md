@@ -35,16 +35,23 @@ Two effects are installed in After Effects, under **Effect > CameraSim**:
   (ELD calibration), spectral color from measured sensor sensitivities, sensor faults, CCD effects, true sensor
   grid, DSLR video readout (line skipping, binning), rolling shutter and light flicker with motion estimated
   from neighbouring frames (DIS optical flow), interlaced second field, video stage (knee, detail, clipping).
-  *In the source (2.5), not yet in the ready-to-use plugin:* purple fringing, from the axial chromatic aberration
-  of the lens. Nine typical lenses, or your own values in real units. The color of the fringe comes from the
-  spectrum, the sensor curves and the white balance; nothing is painted on.
-  Also in the source only: a corrected optical low-pass filter, without colored streaks around very bright points.
-  Projects saved with an earlier version keep the old one.
+  *New in 2.5:* purple fringing, from the axial chromatic aberration of the lens (off by default). Nine typical
+  lenses, or your own values in real units. The color of the fringe comes from the spectrum, the sensor curves
+  and the white balance; nothing is painted on.
 - **CameraSim Analogique** – the analog signal after the camera: PAL / NTSC, composite or separate, notch or
   comb decoder, VHS / VHS LP / S-VHS / Video8 / Hi8 tape (bandwidth, FM noise, chroma noise and delay, time-base
   jitter, skew, head switching, dropouts, tracking, generation loss).
 
 Every setting can be keyframed. Settings that do nothing with the chosen camera are greyed out.
+
+## What is new in 2.5
+
+- **Purple fringing** (group *Objectif*), off by default. Model and sources: `docs/FRANGES_VIOLETTES.md`.
+- **Corrected optical low-pass filter**: no more false colors around very bright points. Fine detail is
+  slightly softer.
+- **Projects made with 2.4** are meant to open and render as before: they keep the old filter (setting *Calcul du
+  filtre passe-bas* on *Ancien (2.4)*). Automated tests outside After Effects confirm this, but it has not been
+  tried on a real 2.4 project inside After Effects. Keep a copy of your projects before you update.
 
 ## Requirements
 
@@ -112,7 +119,7 @@ its path in `config.json`, see `config.example.json`).
 
 Tube cameras and image lag, auto exposure / auto white balance, frame tearing, and digital recording codecs
 (DV, MJPEG, MPEG-2, H.264) exist in the Python engine but not yet in the plugin. Camcorder, 3-CCD, DSLR video
-mode and the video stage still compute on the CPU.
+mode and the video stage still compute on the CPU (except the lens blur, which uses the GPU).
 
 ## Sources
 
