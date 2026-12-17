@@ -825,6 +825,26 @@ Demande de l'utilisateur : intégrer les franges violettes. Le périmètre est �
 
 **Défaut antérieur constaté, non corrigé :** le filtre passe-bas optique (`filters.optical_low_pass`, actif par défaut à 1 px) est calculé par Fourier. Près d'un bord très contrasté, il ondule : pour un bord de 80 à 0, environ 1 % de la lumière à 2 px, en alternance sur plus de 15 px. Un vrai filtre à quatre points n'ondule pas. Le corriger changerait le rendu des projets existants : décision à prendre par l'utilisateur.
 
+### Franges violettes, phase 2 (2026-12-17) : cœur natif et effet 2.5
+- **Cœur C++** (`native/core/lens.cpp`) : mêmes bandes, mêmes groupes, même noyau, mêmes bords que Python. Branché dans `to_camera` de `process_impl`, donc avant le décalage 3 CCD, le filtre passe-bas et le capteur.
+- **Données exportées :** coefficients des spectres en double précision, réponse 81 × 3 de chaque caméra (courbes mesurées et matrice), bandes, objectifs types, taille des capteurs. `profiles_data.h` passe de 1,35 à 1,85 Mo. La table complète se calcule une fois par caméra, protégée contre les rendus simultanés.
+- **Vitesse :** sur chaque ligne du noyau, la partie intérieure du disque passe par une somme cumulée ; les bords, pixel par pixel.
+- **Carte graphique :** si l'objectif est actif, la caméra se calcule sur le processeur (journal : « objectif : processeur »). Phase 3.
+- **Effet :** groupe « Objectif (franges colorees) », numéros 210 à 230, coupé par défaut. Version 2.5 (PiPL 1212417). La table des réglages et `disk_id()` passent dans `native/ae/camera_params.h`, sans SDK, donc contrôlables sans After Effects.
+
+| Contrôle | Résultat |
+|---|---|
+| Natif contre Python (`compare_native_lens.py`, 24 sur 24) | ≤ 4·10⁻⁷ ; 1,0·10⁻⁵ en vidéo 1080p et 1,4·10⁻⁵ en vidéo 4K |
+| Objectif coupé contre version 2.4 (108 réglages de la fiche) | image identique bit à bit |
+| Réglages de l'effet (`check_ae_params.py`, 10 sur 10) | les 110 numéros de la 2.4 gardent type, bornes, défaut et menu |
+| Autres comparaisons natif et carte graphique | 123 sur 123 |
+| Temps ajouté en HD (processeur, 50 mm f/1,4) | +65 ms (rapide), +116 ms (exacte) |
+| Temps ajouté en HD, défocus de 1,5 mm | +0,8 s (rapide), +1,7 s (exacte) |
+
+En mode vidéo, la tolérance du test est de 5·10⁻⁵ au lieu de 1·10⁻⁵ : le 4K dépasse la cible. L'écart ne vient pas de l'objectif : il est le même quand l'objectif est coupé (1,0·10⁻⁵ et 1,4·10⁻⁵). Il vient des redimensionnements de ce mode, plus anciens.
+
+**Non fait : l'effet 2.5 n'est ni compilé ni essayé dans After Effects.** Le SDK d'Adobe n'est plus sur le PC. Il reste à le compiler, puis à ouvrir un projet 2.4. `plugin/` contient toujours la version 2.4.
+
 ## 11. Questions encore ouvertes
 - Séquence de test : (rendu 3D prive, non fourni), EXR demi-flottant RVBA, ACEScg (`lin_ap1_scene`), 1920 × 1920. Dossier en lecture seule pour l'outil : ne jamais y écrire.
 - L'utilisateur a-t-il une vraie caméra à calibrer (proposition 5.1) ?

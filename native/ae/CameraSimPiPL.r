@@ -35,7 +35,7 @@ resource 'PiPL' (16000) {
 			PF_PLUG_IN_SUBVERS
 		},
 		AE_Effect_Version {
-			1179649	/* 2.4 */
+			1212417	/* 2.5 */
 		},
 		AE_Effect_Info_Flags {
 			0

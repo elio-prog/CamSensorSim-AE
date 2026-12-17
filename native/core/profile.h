@@ -35,6 +35,11 @@ struct Profile {
     // Etage video du profil : actif, coude, pente, ecretage, detail H, detail V, seuil, limite, couleurs
     bool dsp_enabled;
     double dsp[8];
+    // Objectif (lens.py) : reponse de la camera par longueur d'onde (81 x 3, lumiere D65 comprise), par la
+    // matrice et l'observateur CIE, ou par les courbes mesurees (nul : pas de courbes) ; taille du capteur.
+    const double* resp_matrix;
+    const double* resp_spectral;
+    double sensor_mm[2];
     // Vraie grille du capteur (resolution.py) et modes video (video.py)
     int sensor_w, sensor_h;
     double pitch_h, pitch_v;

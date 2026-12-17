@@ -11,6 +11,25 @@ namespace camsim {
 enum class ReadModel { Tukey = 0, Gauss = 1, Off = 2 };
 enum class Demosaic { Malvar = 0, Bilinear = 1, Nearest = 2 };
 
+// Aberration chromatique axiale de l'objectif (lens.py) : franges violettes.
+constexpr double LENS_FROM_PRESET = -1e9;   // reglage laisse a la valeur de l'objectif type
+struct LensSettings {
+    bool loca = false;
+    int preset = 0;                          // indice dans LENS_PRESETS
+    double f_number = LENS_FROM_PRESET, focal_mm = LENS_FROM_PRESET;
+    double zsec_um = LENS_FROM_PRESET, zprim_um = LENS_FROM_PRESET, zviolet_um = LENS_FROM_PRESET;
+    double lambda0_nm = 550.0;
+    bool scale_with_focal = false;
+    double defocus_um = 0.0;                 // > 0 : objet devant le plan net
+    double spherical = 0.0;
+    bool diffraction = true;
+    double eq_violet = 1.0, eq_green = 1.0, eq_red = 1.0;
+    double sensor_mm = -1.0;                 // largeur du capteur ; <= 0 : profil
+    bool exact = false;                      // faux : rayons voisins (0,25 px) floutes ensemble
+    double hl_rebuild_ev = 0.0;              // approximation pour les sources 8/16 bits ecretees
+    double hl_threshold = 0.95;
+};
+
 struct Settings {
     int profile = 0;               // indice dans PROFILES (profiles_data.h)
     double iso = 800.0;
@@ -69,6 +88,8 @@ struct Settings {
     double cmyg_field_flicker = -1.0, cmyg_line_crawl = -1.0;   // < 0 : profil
     // Calcul sur la carte graphique NVIDIA si elle est disponible (sinon processeur, meme resultat).
     bool use_gpu = false;
+    LensSettings lens;
+    bool on_sensor_grid = false;          // l'image de travail est la vraie grille (process_frame le regle)
 };
 
 // Lecture video d'un appareil photo (video.video_frame) : fenetre lue, methode, taille de la video.

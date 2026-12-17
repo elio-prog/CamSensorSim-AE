@@ -262,6 +262,13 @@ plage réaliste ; la saisie va jusqu'à la plage hors limites.
 | `lens_hl_threshold` | Seuil des blancs écrêtés | float | 0,8–1 | | 0,95 | 229 |
 | — | fin du groupe | | | | | 230 |
 
+Ajustements faits en phase 2 (2026-12-17), effet After Effects seulement :
+- **N° 216, équilibre bleu / rouge :** −1 µm est une vraie valeur de ce réglage, il ne peut donc pas vouloir dire
+  « objectif type ». Dans l'effet, la valeur **s'ajoute** à celle de l'objectif type (défaut 0 = inchangé).
+- **N° 213 et 214 :** défaut −1 = valeur de l'objectif type, pour qu'un changement de préréglage agisse.
+- **Défocus et aberration sphérique** restent actifs sans carte de profondeur : ils agissent en 2D.
+- Noms raccourcis : After Effects coupe les noms à 31 caractères.
+
 Remarques :
 - `lens_scale_with_focal` : Z_sec, Z_prim et Z_v sont multipliés par `focale / focale_du_préréglage` (le
   spectre secondaire est proportionnel à f, ≈ f/1850 pour un achromat). Cela permet de simuler un zoom avec

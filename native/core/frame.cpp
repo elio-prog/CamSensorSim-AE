@@ -157,7 +157,9 @@ bool process_frame(const float* rgb_in, float* rgb_out, int w, int h, int64_t fr
         }
         if (!field2.empty()) tm.lap("seconde trame");
         std::vector<float> o((size_t)ws * hs * 3);
-        process(x.data(), o.data(), ws, hs, frame, fs.cam, 0, 0, field2.empty() ? nullptr : field2.data());
+        Settings cam = fs.cam;
+        cam.on_sensor_grid = grid;
+        process(x.data(), o.data(), ws, hs, frame, cam, 0, 0, field2.empty() ? nullptr : field2.data());
         tm.lap("camera");
         dsp_apply(o, ws, hs, dsp, interlaced, gain);
         if (dsp.enabled) tm.lap("etage video");

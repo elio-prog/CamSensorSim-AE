@@ -27,6 +27,13 @@ défauts du composite, et beaucoup d'autres.
 L'installateur trouve toutes les versions d'After Effects installées et copie les deux modules dans leur dossier
 `Support Files\Plug-ins\CameraSim`. Pour les retirer : **`Uninstall.bat`**.
 
+## Franges violettes (code source seulement)
+
+Le code source (version 2.5) simule les franges violettes, dues à l'aberration chromatique axiale de l'objectif.
+On choisit parmi neuf objectifs types, ou on donne ses propres valeurs en vraies unités. La couleur vient du
+spectre, des courbes du capteur et de la balance des blancs. Le module prêt à l'emploi du dossier `plugin` ne
+l'a pas encore. Modèle et sources : `docs/FRANGES_VIOLETTES.md`.
+
 ## Configuration
 
 - Windows 10 ou 11, 64 bits ; After Effects (développé et testé avec After Effects 2025).

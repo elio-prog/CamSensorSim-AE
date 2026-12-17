@@ -35,6 +35,9 @@ Two effects are installed in After Effects, under **Effect > CameraSim**:
   (ELD calibration), spectral color from measured sensor sensitivities, sensor faults, CCD effects, true sensor
   grid, DSLR video readout (line skipping, binning), rolling shutter and light flicker with motion estimated
   from neighbouring frames (DIS optical flow), interlaced second field, video stage (knee, detail, clipping).
+  *In the source (2.5), not yet in the ready-to-use plugin:* purple fringing, from the axial chromatic aberration
+  of the lens. Nine typical lenses, or your own values in real units. The color of the fringe comes from the
+  spectrum, the sensor curves and the white balance; nothing is painted on.
 - **CameraSim Analogique** – the analog signal after the camera: PAL / NTSC, composite or separate, notch or
   comb decoder, VHS / VHS LP / S-VHS / Video8 / Hi8 tape (bandwidth, FM noise, chroma noise and delay, time-base
   jitter, skew, head switching, dropouts, tracking, generation loss).
@@ -120,6 +123,7 @@ The physics and the data come from published work. The main ones:
 - Camera color matrices: Adobe DNG matrices as distributed by LibRaw.
 - Inverse processing of sRGB images: Brooks et al., *Unprocessing Images for Learned Raw Denoising* (CVPR 2019).
 - Optical flow: Kroeger et al., *Fast Optical Flow using Dense Inverse Search* (ECCV 2016), as in OpenCV.
+- Purple fringing: the sources and the assumptions are listed in `docs/FRANGES_VIOLETTES.md` (in French).
 - CCD and camcorder: manufacturer datasheets (Sony ICX409AK and others, not redistributed), Janesick,
   *Photon Transfer* (SPIE).
 

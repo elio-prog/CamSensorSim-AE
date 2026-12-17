@@ -96,12 +96,19 @@ def scene_lens():
     return img
 
 
-def run_python(img, frame=3, profile=0, **kw):
-    """Moteur Python : pour les reglages de l'objectif, pas encore portes dans le coeur natif (phase 2)."""
-    from camsim import CameraSim
-    kw.pop("dsp_mode", None)
-    key = {A7S: "sonya7s2", C700D: "canoneos700d"}[profile]
-    return CameraSim(key, **kw).process_frame(img.astype(np.float64), frame)[0].astype(np.float32)
+def lens_keys(kw):
+    """Reglages de l'objectif : noms du moteur Python -> cles de l'outil natif."""
+    from camsim import lens
+    out = {}
+    for k, v in kw.items():
+        if k == "lens_preset":
+            v = list(lens.PRESETS).index(v)
+        elif k == "lens_quality":
+            k, v = "lens_exact", v == "exacte"
+        elif k == "read_noise_model":
+            k, v = "read_model", ["tukey", "gauss", "off"].index(v)
+        out[k] = int(v) if isinstance(v, bool) else v
+    return out
 
 
 def panned(img, dx):
@@ -565,7 +572,7 @@ def main():
     def render(lens, **kw):
         if not lens:
             return run(img, **kw)
-        return run_python(np.minimum(img_lens * 0.25, 1.0) if kw.pop("clip_scene", False) else img_lens, **kw)
+        return run(np.minimum(img_lens * 0.25, 1.0) if kw.pop("clip_scene", False) else img_lens, **lens_keys(kw))
     only = sys.argv[1] if len(sys.argv) > 1 else ""                            # ex. lens_ : ces cles seulement
     for s in S:
         if not s["key"].startswith(only):

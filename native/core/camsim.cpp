@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "grid.h"
+#include "lens.h"
 #include "log.h"
 #include "../gpu/gpu.h"
 #include "../gpu/gpu_params.h"
@@ -858,7 +859,9 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
     const double* c2a = spectral ? P.s_cam_to_ap1_wb : P.cam_to_ap1_wb;
 
     // Appareil photo sans lecture video : toute la chaine sur la carte graphique si demande et possible.
-    if (s.use_gpu && P.kind == KIND_BAYER && !video && !rgb_field2) {
+    // Objectif actif : le processeur, tant que les franges ne sont pas portees sur la carte.
+    if (s.use_gpu && s.lens.loca && log_enabled()) log("  objectif : processeur");
+    if (s.use_gpu && !s.lens.loca && P.kind == KIND_BAYER && !video && !rgb_field2) {
         std::vector<float> res;
         const bool ok = bayer_gpu(C, s, frame, rgb_in, w, h, x0, y0, spectral, a2c, wbp, c2a, res);
         if (log_enabled()) log("  camera sur la carte graphique : %s", ok ? "oui" : "non (processeur)");
@@ -872,7 +875,18 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
     // 1. Scene -> RVB de la camera (matrice, ou table spectrale de spectral.Spectral.scene_to_cam),
     //    puis decalage des capteurs (3 CCD) et filtre passe-bas (pipeline._to_camera).
     const int G = P.lut_size;
+    LensPlan lens;
+    if (s.lens.loca) {
+        const int window[2] = {video ? video->window_w : 0, video ? video->window_h : 0};
+        lens = lens_plan(P, s, spectral, w, h, video ? window : nullptr);
+    }
     auto to_camera = [&](const float* rgb_in) {
+    std::vector<float> rebuilt;
+    if (s.lens.loca && s.lens.hl_rebuild_ev > 0) {
+        rebuilt.assign(rgb_in, rgb_in + N * 3);
+        lens_rebuild(rebuilt, s.lens.hl_rebuild_ev, s.lens.hl_threshold);
+        rgb_in = rebuilt.data();
+    }
     std::vector<float> cam(N * 3);
 #pragma omp parallel for
     for (int y = 0; y < h; ++y)
@@ -902,6 +916,8 @@ std::vector<float> process_impl(const float* rgb_in, int w, int h, int64_t frame
             }
             for (int c = 0; c < 3; ++c) cam[i * 3 + c] = (float)o[c];
         }
+    // Franges colorees de l'objectif, avant tout le reste (lens.py).
+    if (s.lens.loca) lens_apply(lens, rgb_in, cam, w, h);
     // 1b. Trois capteurs : rouge et bleu decales (alignement du prisme).
     if (P.kind == KIND_3CHIP) {
         subpixel_shift(cam, w, h, 3, 0, s.registration_r_dx, s.registration_r_dy);

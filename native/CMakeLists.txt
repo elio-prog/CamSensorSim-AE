@@ -12,7 +12,7 @@ if(MSVC)
   add_compile_options(/O2 /fp:precise /openmp /utf-8 /W3)
 endif()
 
-add_library(camsim_core STATIC core/camsim.cpp core/util.cpp core/post.cpp core/frame.cpp core/shutter.cpp core/log.cpp gpu/gpu.cpp gpu/gpu_flow.cpp gpu/gpu_analog.cpp)
+add_library(camsim_core STATIC core/camsim.cpp core/util.cpp core/post.cpp core/frame.cpp core/shutter.cpp core/lens.cpp core/log.cpp gpu/gpu.cpp gpu/gpu_flow.cpp gpu/gpu_analog.cpp)
 target_include_directories(camsim_core PUBLIC core)
 
 # ------------------------------------------------------------------ carte graphique NVIDIA (facultatif)
@@ -41,6 +41,9 @@ endif()
 
 add_executable(camsim_cli cli/main.cpp)
 target_link_libraries(camsim_cli PRIVATE camsim_core)
+# Controle des reglages de l'effet, sans le SDK (tests/check_ae_params.py).
+add_executable(check_params ae/check_params.cpp)
+target_link_libraries(check_params PRIVATE camsim_core)
 
 # ------------------------------------------------------------------ effet After Effects
 set(AE_SDK "" CACHE PATH "Dossier Examples du SDK After Effects")

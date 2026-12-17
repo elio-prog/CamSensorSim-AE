@@ -13,7 +13,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 
-from camsim import CameraSim, load_profile                    # noqa: E402
+from camsim import CameraSim, lens, load_profile              # noqa: E402
+from camsim import spectral as sp                              # noqa: E402
 from camsim.sensor import GREY_FRACTION_OF_SATURATION, SCENE_GREY   # noqa: E402
 
 # Cameras portees dans l'effet natif (les tubes, qui ont une memoire d'image, viendront ensuite).
@@ -42,6 +43,17 @@ def main():
     out.append("constexpr double GREY_FRACTION_OF_SATURATION = %.17g;" % GREY_FRACTION_OF_SATURATION)
     out.append("constexpr double SCENE_GREY = %.17g;" % SCENE_GREY)
     out.append("")
+    # Objectif (lens.py) : spectres de Jakob et Hanika, bandes et objectifs types. Les tables de fractions par
+    # bande se calculent au chargement (core/lens.cpp) : exactes, et bien plus petites que les tables exportees.
+    out.append("constexpr int LENS_G = %d, LENS_WL = %d, LENS_BANDS = %d, LENS_PRESET_COUNT = %d;" % (
+        sp.GRID, len(sp.WL), len(sp.BAND_EDGES) - 1, len(lens.PRESETS)))
+    out.append("static const double LENS_COEF[] = %s;" % arr(sp.Spectral.base()["coef"], "%.17g"))
+    out.append("static const double LENS_WAVELENGTHS[] = %s;" % arr(sp.WL))
+    out.append("static const double LENS_BAND_EDGES[] = %s;" % arr(sp.BAND_EDGES))
+    out.append("static const double LENS_BAND_WEIGHTS[] = %s;" % arr(sp.band_weights()))
+    out.append("// %s : f/, focale (mm), spectre secondaire, equilibre, exces violet (um)" % ", ".join(lens.PRESETS))
+    out.append("static const double LENS_PRESETS[][5] = {%s};" % ", ".join(arr(v) for v in lens.PRESETS.values()))
+    out.append("")
     names = []
     for key in PROFILES:
         p = load_profile(key)
@@ -62,8 +74,10 @@ def main():
             g = lut.shape[1]
             out.append("static const float %s_lut[] = %s;" % (cname, farr(lut)))
             lut_ref = "%s_lut" % cname
+            out.append("static const double %s_resp_s[] = %s;" % (cname, arr(spe_sim.spectral.response, "%.17g")))
         else:
             spe, g, lut_ref = mat, 0, "nullptr"
+        out.append("static const double %s_resp_m[] = %s;" % (cname, arr(sp.matrix_response(mat.ap1_to_cam), "%.17g")))
         ccd = p.get("ccd", {})
         dsp = p.get("dsp", {})
         dkeys = ["knee_point", "knee_slope", "white_clip", "detail_h", "detail_v", "detail_coring", "detail_limit",
@@ -105,6 +119,7 @@ def main():
                 has.append("true")
             else:
                 win.append("{0, 0}"); siz.append("{0, 0}"); ro.append("0"); has.append("false")
+        out.append("  %s_resp_m, %s, {%.17g, %.17g}," % (cname, "%s_resp_s" % cname if has_ssf else "nullptr", *p["sensor_size_mm"]))
         out.append("  %d, %d, %.9g, %.9g, %d, {%s}, {%s}, {%s}, {%s}" % (
             int(px[0]), int(px[1]), float(pitch[0]), float(pitch[1]), len(vm), ", ".join(win), ", ".join(siz),
             ", ".join(ro), ", ".join(has)))

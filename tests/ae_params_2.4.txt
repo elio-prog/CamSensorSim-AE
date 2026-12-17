@@ -1,0 +1,112 @@
+1	4	0	0	1	Camera	
+2	4	0	0	1	Espace de travail	ACEScg lineaire|sRGB (non lineaire)|Rec.709 lineaire
+209	4	0	0	1	Calcul	Carte graphique NVIDIA (si disponible)|Processeur
+3	0	0	0	0	Prise de vue	
+4	2	25	409600	800	ISO	
+5	2	-10	10	0	Exposition (diaph.)	
+6	2	1e-05	10	0.02	Temps de pose (s)	
+7	2	-40	120	30	Temperature du capteur (C)	
+8	2	1	99999	1	Numero de serie (graine)	
+9	1	0	0	0		
+10	0	0	0	0	Resolution et lecture video	
+11	4	0	0	1	Resolution de la simulation	Celle de l'image|Vraie grille du capteur
+12	4	0	0	1	Agrandissement	Lanczos|Bilineaire|Plus proche
+13	4	0	0	1	Mode video (appareils photo)	Photo|1080p|4K
+14	4	0	0	1	Lecture video	Celle de l'appareil|Tout lire|1 ligne sur 3|Regroupement 3x3|Regroupement vertical par 2
+15	1	0	0	0		
+200	0	0	0	0	Temps et mouvement	
+201	2	0	200	0	Temps de lecture des lignes (ms, 0 = global)	
+202	4	0	0	1	Sens de lecture	Du haut vers le bas|Du bas vers le haut
+203	4	0	0	1	Mouvement entre images	Estime sur les images voisines|Ignore
+208	4	0	0	1	Precision du mouvement	Fine (comme le moteur de reference)|Rapide (deux fois moins fine)
+204	2	0	1000	0	Scintillement de l'eclairage (Hz, 0 = aucun)	
+205	2	0	1	0.3	Profondeur du scintillement	
+206	2	-360	360	0	Phase du scintillement (degres)	
+207	1	0	0	0		
+16	0	0	0	0	Bruit	
+17	3	0	0	1	Bruit de photons	
+18	4	0	0	1	Bruit de lecture	Tukey-lambda (calibre)|Gaussien|Aucun
+19	2	0	100	1	Bruit de lecture x	
+20	2	0	200	1	Bruit de ligne x	
+21	2	0	200	1	Biais du noir par voie x	
+22	2	-1	50	-1	Non-uniformite (%, -1 = profil)	
+23	2	-1	1e+06	-1	Courant d'obscurite (e-/s a 20 C, -1 = profil)	
+24	2	0	0.1	0	Part de pixels chauds	
+25	2	0	100000	1000	Force des pixels chauds	
+26	1	0	0	0		
+27	0	0	0	0	Capteur	
+28	2	0	4	1	Filtre passe-bas horizontal (px)	
+29	2	0	4	1	Filtre passe-bas vertical (px)	
+30	2	0	16	0	Profondeur (bits, 0 = profil)	
+31	3	0	0	1	Saturation du puits	
+32	2	-1	1	-1	Ombrage vers les coins (-1 = profil)	
+33	1	0	0	0		
+34	0	0	0	0	Defauts fixes	
+35	2	0	1000	0	Decalage des colonnes (DN)	
+36	2	0	1	0	Ecart de gain des colonnes	
+37	2	0	1	0	Part de pixels morts	
+38	2	0	1	0	Part de pixels colles	
+39	2	0	200	0	Colonnes mortes	
+40	2	0	200	0	Lignes mortes	
+41	1	0	0	0		
+42	0	0	0	0	Pannes	
+43	2	-1	15	-1	Bit d'adresse de ligne colle (-1 = aucun)	
+44	3	0	0	0	... colle a 1 (sinon a 0)	
+45	2	-1	15	-1	Bit d'adresse de colonne colle (-1 = aucun)	
+46	3	0	0	0	... colle a 1 (sinon a 0) 	
+47	2	0	1	0	Lignes lues au mauvais endroit	
+48	2	0	1	0	Colonnes lues au mauvais endroit	
+49	2	0	5000	0	Parasite d'alimentation (DN)	
+50	2	2	100000	517.3	Periode du parasite (px)	
+51	2	0	15	0	Glissement de bits	
+52	2	0	1	0	Lignes qui glissent	
+53	2	0	1000	8	Glissement maximal (px)	
+54	3	0	0	0	Synchro perdue (glissements cumules)	
+55	1	0	0	0		
+56	0	0	0	0	Convertisseur	
+57	2	0	5	0	Marches irregulieres (LSB)	
+58	2	0	5000	0	Courbure (LSB)	
+59	2	-1	15	-1	Bit colle (-1 = aucun)	
+60	3	0	0	1	... colle a 1 (sinon a 0)  	
+61	2	0	1	0	Bits inverses au hasard	
+62	1	0	0	0		
+63	0	0	0	0	CCD et 3 capteurs	
+64	2	0	10000	1	Trainee verticale x	
+65	2	0	10000	0	Protection contre l'eblouissement (0 = profil, 1 = aucune)	
+66	2	-1	0.1	-1	Perte au transfert vertical (-1 = profil)	
+67	2	-1	0.1	-1	Perte au transfert horizontal (-1 = profil)	
+68	2	0	100	0	Colonnes bloquees	
+69	4	0	0	1	Lecture entrelacee	Profil|Non|Par trames
+70	2	-32	32	0	Rouge decale en X (px)	
+71	2	-32	32	0	Rouge decale en Y (px)	
+72	2	-32	32	0	Bleu decale en X (px)	
+73	2	-32	32	0	Bleu decale en Y (px)	
+74	1	0	0	0		
+75	0	0	0	0	Camescope	
+76	2	0	7	1	Bande passante des couleurs (MHz)	
+77	3	0	0	0	Couleur verticale moyennee (2H)	
+78	2	0	5	1	Niveau de couleur x	
+79	2	-1	1	-1	Ecart entre trames (-1 = profil)	
+80	2	-1	1	-1	Ecart entre lignes (-1 = profil)	
+81	1	0	0	0		
+82	0	0	0	0	Traitement	
+83	4	0	0	1	Dematricage	Malvar-He-Cutler|Bilineaire|Plus proche
+84	2	0.1	10	1	Balance des blancs : rouge x	
+85	2	0.1	10	1	Balance des blancs : bleu x	
+86	3	0	0	1	Ecretage des hautes lumieres	
+87	3	0	0	1	Couleur spectrale (vraies courbes)	
+88	2	-2000	2000	0	Erreur de niveau noir (DN)	
+89	1	0	0	0		
+90	0	0	0	0	Etage video	
+91	4	0	0	1	Etage video (coude, contours)	Profil|Actif|Coupe
+92	2	0.1	2	0.85	Point de coude (1 = 100 %)	
+93	2	0	1	0.25	Pente au-dessus du coude	
+94	2	0.5	2	1.07	Ecretage du blanc	
+95	2	0	10	0.6	Accentuation horizontale	
+96	2	0	10	0.4	Accentuation verticale	
+97	2	0	0.5	0.01	Seuil des details	
+98	2	0	2	0.12	Amplitude maximale des halos	
+99	2	0	1	0.8	Couleurs reduites dans les blancs	
+100	1	0	0	0		
+grises	6	7	12	14	202	203	208	205	206	24	25	44	46	50	53	54	60	64	65	66	67	68	69	70	71	72	73	76	77	78	79	80	92	93	94	95	96	97	98	99
+rendu	defaut	723.654669	720.180378	689.660775

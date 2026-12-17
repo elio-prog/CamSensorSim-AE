@@ -19,7 +19,7 @@ matrice), étage vidéo, et en option un signal analogique.
 | `engine/camsim/` | **Moteur Python (NumPy) = référence, seule source de vérité.** Tout nouveau modèle est d'abord écrit ici. |
 | `native/core/` | Portage C++17 du moteur (CPU, OpenMP). `camsim.cpp` (chaîne caméra), `frame.cpp` (image complète), `util.cpp` (FFT, filtres, redimensionnements). |
 | `native/gpu/` | Noyaux CUDA (`kernels.cu`) compilés par **NVRTC** à la construction, pilote chargé à l'exécution. Pas de cuFFT, pas de bibliothèque CUDA : seulement le pilote. |
-| `native/ae/` | Effets After Effects : `CameraSim.cpp` (+ `CameraSimPiPL.r`), `CameraSimAnalog.cpp`, `ae_io.h`. |
+| `native/ae/` | Effets After Effects : `CameraSim.cpp` (+ `CameraSimPiPL.r`), `camera_params.h` (table des réglages, `disk_id()`, `Applicable()`, sans le SDK), `CameraSimAnalog.cpp`, `ae_io.h`. |
 | `native/cli/main.cpp` | `camsim_cli` : outil de comparaison natif ↔ Python, réglages en `cle=valeur`. |
 | `tools/` | `export_native.py` (profils et tables → `native/core/profiles_data.h`), `export_schema.py` (→ `ae/settings_schema.json`), `make_fiche.py` (fiche avant/après de chaque réglage). |
 | `tests/` | `test_*.py` (moteur Python) et `compare_*.py` (natif ↔ Python, GPU ↔ CPU). |
